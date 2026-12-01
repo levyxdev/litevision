@@ -19,6 +19,8 @@ Drawn from the Model makers' own prompting guides (Sources, below).
 
 Each Model names them its own way: `{ "size": "2048x1152" }` for GPT Image, `{ "response_format": { "aspect_ratio": "16:9", "image_size": "2K" } }` for Gemini, `{ "resolution": "1080P", "ratio": "9:16", "seconds": "10" }` for Wan 2.7. Leave them out and the Provider's defaults apply. Weigh the Parameter Guide's prices: on some Models a larger size costs no more.
 
+An edit keeps the first Reference's aspect ratio unless the User asks for another shape. GPT Image (`size` left out or `auto`) and Gemini keep it on their own; other Models may fall back to a fixed size (Together: 1024x1024, cropped). For those, read the Reference's pixel size (`file image.jpg`) and send the Model's allowed size closest to its ratio, from the Parameter Guide.
+
 ## Ask for one image
 
 Leave `n` at 1 unless the User wants several to choose from. Images from one Job differ only by chance; to explore different readings of a request, propose a Comparison instead.
