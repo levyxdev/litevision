@@ -379,12 +379,13 @@ const mossImage: LocalModel = {
   title: "MOSS-Image SFT",
   does: "generate, edit",
   licence: { name: "Apache License 2.0", terms: "free for commercial use", url: "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT", commercial: true },
-  speed: "not measured yet; it takes 20 steps by default, each running the Model twice at its guidance of 3",
+  speed: "about 2.5 minutes per 512x512 image at 10 steps, and about 6.5 for an edit with a 512x512 reference image, on a 16 GB M4 Mac at Q4_K; the default 20 steps take about twice as long",
   docsUrl: sdcppDocs("moss_image.md"),
   guideNotes: [
     "Strong at text in images, Chinese included, and at long prompts; the alternative to Qwen-Image-2.1 that is free for commercial use.",
     "stable-diffusion.cpp has no prompt enhancement for it: write the prompt in full.",
     "stable-diffusion.cpp applies skip-layer guidance on layer 22 itself.",
+    "On the 16 GB M4 Mac at Q4_K, a 512x512 image at 10 steps took 148 s: 12.5 s per step and 12 s to read the prompt. An edit with one 512x512 reference image at 10 steps took 385 s, 35 s per step, with memory nearly full. Chinese and English text came out exact at 10 steps.",
   ],
   // sd-server's moss-image-sft, with reference images and the vision projector they need.
   recipe: {
