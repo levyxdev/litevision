@@ -1,1 +1,0 @@
-{"error":null,"load_elapsed_seconds":0.410933375,"models":{"diffusion_model":"diffusion_models/flux3-image-klein-Q4_K.gguf","llm":"text_encoders/Qwen3VL-4B-Instruct-Q4_K_M.gguf","vae":"vae/flux2-vae.safetensors"},"recipe":"flux3-klein","revision":2,"state":"ready"}

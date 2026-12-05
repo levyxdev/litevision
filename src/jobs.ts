@@ -417,7 +417,6 @@ export class JobRunner {
   private readonly context: JobContext = {
     pause: () => this.sleep(this.pollIntervalMs),
     backoff: (retry) => this.sleep(this.retryDelayMs * 2 ** (retry - 1)),
-    checkCancelled: async () => {},
   };
 
   /** Resolves after `ms`, or rejects with {@link JobAbandoned} when litevision shuts down first. */
@@ -641,7 +640,7 @@ export class JobRunner {
 /** How a Job runs once litevision knows where its Provider is: submit or pick up, then wait. */
 type RunJob = (target: ModelTarget, context: JobContext, control: JobControl) => Promise<JobImages>;
 
-/** The Job runner's context, with `check` run after every pause and before a submission. */
+/** The Job runner's context, with `check` run after every pause. */
 function checkedContext(context: JobContext, check: () => Promise<void>): JobContext {
   return {
     pause: async () => {
@@ -652,7 +651,6 @@ function checkedContext(context: JobContext, check: () => Promise<void>): JobCon
       await context.backoff(retry);
       await check();
     },
-    checkCancelled: check,
   };
 }
 

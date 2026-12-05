@@ -12,16 +12,16 @@ import { providerError } from "../protocols/errors.ts";
 import type { Catalog } from "./catalog.ts";
 import { runtimePlatform } from "./hardware.ts";
 import { isAlive, readJson } from "../processes.ts";
-import { readQueueState, whileIdle, writeQueueState, type QueueState } from "./queue.ts";
+import { forgetModel } from "./queue.ts";
 
 /**
  * The one Runtime on the machine (ADR 0014). The first local Job starts the Runtime litevision installed, on
  * 127.0.0.1 and a free port, and records it in `runtime.json`; every other litevision process uses it from there. The
- * process that started it stops it when it exits, and unloads its Model once it has sat idle.
+ * process that started it stops it when it exits.
  */
 
-/** How long the Runtime's Model may sit without a local Job before it is unloaded, freeing its memory. */
-export const defaultRuntimeIdleMs = 10 * 60_000;
+/** How long the Runtime keeps a Model's weights without a Job before unloading them, freeing their memory. */
+export const weightResidencySeconds = 600;
 
 /** How long sd-server keeps a finished task: long enough for `get_job` after a restart. Its own default is 600. */
 export const completedTtlSeconds = 86_400;
@@ -34,8 +34,6 @@ export interface RuntimeDeps {
   dirs: Dirs;
   http: HttpTransport;
   catalog: Catalog;
-  /** Defaults to {@link defaultRuntimeIdleMs}. */
-  idleMs?: number;
 }
 
 /** `runtime.json`: the shared Runtime, and the litevision process that stops it on exit. */
@@ -80,15 +78,11 @@ export class RuntimeManager implements Runtime {
   private readonly id = randomUUID();
   /** The Runtime this manager stops: one it started or adopted. */
   private owned: Lock | undefined;
-  private idleTimer: ReturnType<typeof setInterval> | undefined;
-  private readonly idleMs: number;
   private readonly killOnExit = () => {
     if (this.owned !== undefined) kill(this.owned.runtimePid);
   };
 
-  constructor(private readonly deps: RuntimeDeps) {
-    this.idleMs = deps.idleMs ?? defaultRuntimeIdleMs;
-  }
+  constructor(private readonly deps: RuntimeDeps) {}
 
   /** The installed Runtime binary for this litevision's pinned build on this platform, if there is one. */
   private async binary(): Promise<string | undefined> {
@@ -140,7 +134,8 @@ export class RuntimeManager implements Runtime {
     const port = await freePort();
     const logPath = join(dirs.home, "runtime", "sd-server.log");
     const log = openSync(logPath, "w");
-    const args = ["--listen-ip", "127.0.0.1", "--listen-port", String(port), "--model-dir", join(dirs.home, "models"), "--completed-ttl-seconds", String(completedTtlSeconds)];
+    const args = ["--listen-ip", "127.0.0.1", "--listen-port", String(port), "--model-dir", join(dirs.home, "models"), "--completed-ttl-seconds", String(completedTtlSeconds),
+      "--weight-residency-ttl", String(weightResidencySeconds)];
     const child = spawn(binary, args, { stdio: ["ignore", log, log] });
     closeSync(log);
     let exited = false;
@@ -162,38 +157,19 @@ export class RuntimeManager implements Runtime {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     // A Model loaded by an earlier Runtime is gone with it.
-    await writeQueueState(dirs, { model: null, endedAt: Date.now() });
+    await forgetModel(dirs);
     return port;
   }
 
-  /** Records this manager as the one that stops the Runtime, and unloads it when idle. */
+  /** Records this manager as the one that stops the Runtime. */
   private async own(lock: Lock): Promise<void> {
     await writeFileAtomic(lockPath(this.deps.dirs), JSON.stringify(lock));
     this.owned = lock;
     process.removeListener("exit", this.killOnExit);
     process.once("exit", this.killOnExit);
-    this.idleTimer ??= setInterval(() => void this.unloadIfIdle().catch(() => {}), Math.min(this.idleMs / 4, 30_000));
-    this.idleTimer.unref();
-  }
-
-  /** Unloads the Model once no local Job has run for the idle period; the Runtime keeps running. */
-  private async unloadIfIdle(): Promise<void> {
-    const { dirs, http } = this.deps;
-    const idle = (state: QueueState) => state.model !== null && Date.now() - state.endedAt >= this.idleMs;
-    const port = this.owned?.port;
-    if (port === undefined || !idle(await readQueueState(dirs))) return;
-    await whileIdle(dirs, async () => {
-      // Read again holding the turn: a Job may have run since.
-      const state = await readQueueState(dirs);
-      if (!idle(state)) return;
-      const response = await http(`${urlOf(port)}/sdcpp/v1/models/unload`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      if (response.ok) await writeQueueState(dirs, { model: null, endedAt: state.endedAt });
-    });
   }
 
   async stop(): Promise<void> {
-    clearInterval(this.idleTimer);
-    this.idleTimer = undefined;
     process.removeListener("exit", this.killOnExit);
     const owned = this.owned;
     this.owned = undefined;

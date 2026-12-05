@@ -31,8 +31,8 @@ const fakeRuntimeLauncher = `#!/bin/sh\nFAKE_RUNTIME_DIR="$(dirname "$0")" exec 
  * The macOS binary is the fake Runtime, so a Job can run on what `local install` installed.
  */
 const archiveContents: Record<string, Record<string, string>> = {
-  "sd-master-5dcfa79-bin-Darwin-macOS-26.7.2-arm64.zip": { "build/bin/sd-server": fakeRuntimeLauncher, "build/bin/libggml.dylib": "dylib" },
-  "sd-master-5dcfa79-bin-win-cuda12-x64.zip": { "sd-server.exe": "MZ" },
+  "sd-master-2759cb0-bin-Darwin-macOS-26.7.2-arm64.zip": { "build/bin/sd-server": fakeRuntimeLauncher, "build/bin/libggml.dylib": "dylib" },
+  "sd-master-2759cb0-bin-win-cuda12-x64.zip": { "sd-server.exe": "MZ" },
   "cudart-sd-bin-win-cu12-x64.zip": { "cudart64_12.dll": "dll" },
 };
 

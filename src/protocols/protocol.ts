@@ -106,18 +106,13 @@ export interface JobContext {
    * sets. Rejects when litevision shuts down, like `pause`.
    */
   backoff(retry: number): Promise<void>;
-  /**
-   * Resolves at once, or rejects when the Job was cancelled before its Provider has it: call it before submitting
-   * after a long wait the Job does not pause in, such as a Runtime loading a Model.
-   */
-  checkCancelled(): Promise<void>;
 }
 
 /**
  * `rejected_option`: the Provider answered 400 or 422 naming a parameter of the request, which the Agent can fix.
- * `not_ready`: a Runtime cannot take the Job yet. `cancelled`: the Job was cancelled with `cancel_job`.
+ * `cancelled`: the Job was cancelled with `cancel_job`.
  */
-export type ProviderErrorKind = "auth" | "balance" | "refusal" | "rate_limit" | "not_ready" | "unsupported" | "rejected_option" | "cancelled" | "other";
+export type ProviderErrorKind = "auth" | "balance" | "refusal" | "rate_limit" | "unsupported" | "rejected_option" | "cancelled" | "other";
 
 /** A failure reported by, or while reaching, a Provider. Its message names the Provider. */
 export class ProviderError extends Error {

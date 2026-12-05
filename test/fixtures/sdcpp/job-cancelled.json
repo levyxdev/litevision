@@ -1,0 +1,1 @@
+{"id":"job_01HTXYZABC","kind":"img_gen","status":"cancelled","created":1775401200000,"started":1775401203000,"completed":1775401206000,"queue_position":0,"result":null,"error":{"code":"cancelled","message":"job cancelled by client"}}

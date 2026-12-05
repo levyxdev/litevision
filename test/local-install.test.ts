@@ -8,7 +8,7 @@ import { textOf } from "./helpers.ts";
 import { inTurn } from "./recorded-http.ts";
 
 const mac16: Hardware = { platform: "macos-arm64", memoryGb: 16 };
-const tag = "master-1104-5dcfa79";
+const tag = "master-1196-2759cb0";
 
 let downloads: FakeDownloads;
 beforeAll(async () => {

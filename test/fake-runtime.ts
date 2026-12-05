@@ -1,6 +1,6 @@
 /**
  * Stands in for sd-server as the Runtime binary: the harness installs a script that runs this file. It serves the
- * part of sd-server's API litevision uses, refuses to load or unload while a Job runs, as sd-server does, and logs
+ * part of sd-server's API litevision uses, loads the recipe a Job names when it starts, as sd-server does, and logs
  * every event to `log.jsonl` in FAKE_RUNTIME_DIR. `fake.json` there sets how long a Job takes, read on each request.
  */
 import { appendFileSync, readFileSync } from "node:fs";
@@ -21,7 +21,6 @@ const settings = (): { jobMs?: number } => {
   }
 };
 
-let state: "empty" | "ready" = "empty";
 let recipe: string | null = null;
 interface Task {
   id: string;
@@ -33,8 +32,7 @@ const tasks = new Map<string, Task>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 let next = 1;
 
-const status = () => ({ state, recipe, models: {}, error: null, load_elapsed_seconds: null });
-const busy = () => [...tasks.values()].some((task) => task.status === "generating");
+const status = () => ({ state: recipe === null ? "empty" : "configured", recipe, models: {}, revision: 0 });
 
 function send(response: ServerResponse, code: number, body: unknown) {
   response.writeHead(code, { "content-type": "application/json" });
@@ -52,22 +50,12 @@ createServer(async (request, response) => {
   const route = `${request.method} ${path}`;
   const body = request.method === "POST" ? await bodyOf(request) : {};
   if (route === "GET /sdcpp/v1/models/status") return send(response, 200, status());
-  if (route === "POST /sdcpp/v1/models/load") {
-    if (busy()) return send(response, 409, { error: "model is busy", code: "model_busy" });
-    state = "ready";
-    recipe = body.recipe;
-    log({ event: "load", recipe });
-    return send(response, 200, status());
-  }
-  if (route === "POST /sdcpp/v1/models/unload") {
-    if (busy()) return send(response, 409, { error: "model is busy", code: "model_busy" });
-    log({ event: "unload", recipe });
-    state = "empty";
-    recipe = null;
-    return send(response, 200, status());
-  }
   if (route === "POST /sdcpp/v1/img_gen") {
-    if (state !== "ready") return send(response, 503, { error: "No model is loaded", code: "model_not_loaded" });
+    // Jobs run one at a time here, as litevision's queue sends them, so the recipe loads as the Job is submitted.
+    if (body.model.recipe !== recipe) {
+      recipe = body.model.recipe;
+      log({ event: "load", recipe });
+    }
     const task: Task = { id: `job_${next++}`, status: "generating", result: null, error: null };
     tasks.set(task.id, task);
     log({ event: "generate", recipe, id: task.id });

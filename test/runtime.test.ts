@@ -76,7 +76,7 @@ describe("the shared Runtime", () => {
     expect(textOf(result)).not.toContain("Job ");
   });
 
-    test("keeps a finished task a day, so get_job after a restart still finds it", async () => {
+  test("keeps a finished task a day, so get_job after a restart still finds it", async () => {
     const first = await session();
     ok(await generate(first));
     const [start] = (await first.runtime!.events()).filter((event) => event.event === "start");
@@ -113,21 +113,18 @@ describe("the shared Runtime", () => {
     expect((await first.runtime!.events()).filter((event) => event.event === "start")).toHaveLength(1);
   });
 
-    test("a lock left by a Runtime that died does not stop the next one starting", async () => {
+  test("a lock left by a Runtime that died does not stop the next one starting", async () => {
     const first = await session();
     await writeFile(join(first.dirs.home, "runtime.json"), JSON.stringify({ runtimePid: 2 ** 22 + 1, port: 1, ownerPid: 2 ** 22 + 1, ownerId: "gone" }));
     ok(await generate(first));
     expect(alive((await lock(first)).runtimePid)).toBe(true);
   });
 
-  test("unloads the Model once no local Job has run for the idle period, and loads it again for the next Job", async () => {
-    const first = await session({ runtimeIdleMs: 100 });
+  test("starts the Runtime to unload its Model's weights itself after ten idle minutes", async () => {
+    const first = await session();
     ok(await generate(first));
-    await until(async () => (await first.runtime!.events()).some((event) => event.event === "unload"), "the Model is unloaded");
-    ok(await generate(first));
-
-    const events = (await first.runtime!.events()).map((event) => event.event).filter((event) => event !== "done");
-    expect(events).toEqual(["start", "load", "generate", "unload", "load", "generate"]);
+    const [start] = (await first.runtime!.events()).filter((event) => event.event === "start");
+    expect(start!.args!.join(" ")).toContain("--weight-residency-ttl 600");
   });
 });
 

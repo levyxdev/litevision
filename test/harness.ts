@@ -41,13 +41,11 @@ export interface HarnessOptions {
   runtimeAt?: string;
   /** Sends requests on 127.0.0.1 with no recorded route through for real, to a Runtime `local install` installed. */
   reachRuntime?: boolean;
-  /** How long the Runtime may sit idle before its Model is unloaded; tests keep it short. */
-  runtimeIdleMs?: number;
   /** Runs this harness on another's home and output folders, as a second session on the same machine. */
   shareHomeWith?: Harness;
 }
 
-/** One event the fake Runtime logged: `start` (with `args`), `load`, `unload`, `generate`, `done` or `cancel`. */
+/** One event the fake Runtime logged: `start` (with `args`), `load`, `generate`, `done` or `cancel`. */
 export interface RuntimeEvent {
   event: string;
   recipe?: string | null;
@@ -119,7 +117,6 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       pollIntervalMs: options.pollIntervalMs,
       retryDelayMs: options.retryDelayMs ?? 1,
       catalog: options.catalog,
-      runtimeIdleMs: options.runtimeIdleMs,
       ...(options.runtimeAt === undefined ? {} : { runtime: recordedRuntime(options.runtimeAt) }),
     });
     const client = new Client({ name: "test", version: "0.0.0" });

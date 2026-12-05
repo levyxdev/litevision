@@ -9,7 +9,7 @@ import type { GuideParameter, ParameterGuide } from "../parameter-guide.ts";
 
 const checked = "2026-11-16";
 
-const api = "https://github.com/leejet/stable-diffusion.cpp/blob/master-1104-5dcfa79/examples/server/api.md";
+const api = "https://github.com/leejet/stable-diffusion.cpp/blob/master-1196-2759cb0/examples/server/api.md";
 
 const samplers =
   "euler, euler_a, heun, dpm2, dpm++2s_a, dpm++2m, dpm++2mv2, ipndm, ipndm_v, lcm, ddim_trailing, tcd, res_multistep, res_2s, er_sde, euler_cfg_pp, euler_a_cfg_pp, euler_ge, dpm++2m_sde, dpm++2m_sde_bt, lms.";

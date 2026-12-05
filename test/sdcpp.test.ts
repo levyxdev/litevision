@@ -6,10 +6,9 @@ import { readHistory, recorded, textOf, tinyPng } from "./helpers.ts";
 import { inTurn } from "./recorded-http.ts";
 
 const root = "http://127.0.0.1:1234";
-const statusUrl = `GET ${root}/sdcpp/v1/models/status`;
-const loadUrl = `POST ${root}/sdcpp/v1/models/load`;
 const imgGenUrl = `POST ${root}/sdcpp/v1/img_gen`;
 const jobUrl = `GET ${root}/sdcpp/v1/jobs/job_01HTXYZABC`;
+const cancelUrl = `POST ${root}/sdcpp/v1/jobs/job_01HTXYZABC/cancel`;
 
 /** The local Provider, with no Credential or address, its Runtime answering from recorded responses, and FLUX 3 Klein ready on it. */
 function localSetup(routes: HarnessOptions["routes"] = {}): HarnessOptions {
@@ -21,7 +20,6 @@ function localSetup(routes: HarnessOptions["routes"] = {}): HarnessOptions {
       defaultImageModel: "flux3",
     },
     routes: {
-      [statusUrl]: recorded("sdcpp/status-ready.json"),
       [imgGenUrl]: recorded("sdcpp/submitted.json", 202),
       [jobUrl]: recorded("sdcpp/job-completed.json"),
       ...routes,
@@ -51,29 +49,16 @@ async function bodyOf(url: string): Promise<Record<string, any>> {
 }
 
 describe("generate_image with the sdcpp Protocol", () => {
-  test("generates on a Runtime with the Model's recipe loaded, with no Credential, and saves the images", async () => {
+  test("names the Model's recipe in the Job, which the Runtime loads when it starts, with no Credential, and saves the images", async () => {
     harness = await startHarness(localSetup());
     const output = ok(await generate({ n: 2 }));
 
-    expect(await bodyOf(imgGenUrl)).toEqual({ prompt: "a red fox", batch_count: 2 });
+    expect(harness.requests.map((request) => `${request.method} ${request.url}`)).toEqual([imgGenUrl, jobUrl]);
+    expect(await bodyOf(imgGenUrl)).toEqual({ prompt: "a red fox", batch_count: 2, model: { recipe: "flux3-klein" } });
     expect(harness.requests.some((request) => request.headers.has("authorization"))).toBe(false);
-    expect(harness.requests.map((request) => `${request.method} ${request.url}`)).not.toContain(loadUrl);
     expect(output.files).toHaveLength(2);
     expect(new Uint8Array(await readFile(output.files[0]))).toEqual(new Uint8Array(tinyPng));
   });
-
-  for (const [loaded, status] of [
-    ["no Model", "sdcpp/status-empty.json"],
-    ["another Model", "sdcpp/status-other-recipe.json"],
-  ] as const) {
-    test(`with ${loaded} loaded, loads the Model's recipe first, then generates`, async () => {
-      harness = await startHarness(localSetup({ [statusUrl]: recorded(status), [loadUrl]: recorded("sdcpp/status-ready.json") }));
-      ok(await generate());
-
-      expect(harness.requests.map((request) => `${request.method} ${request.url}`)).toEqual([statusUrl, loadUrl, imgGenUrl, jobUrl]);
-      expect(await bodyOf(loadUrl)).toEqual({ recipe: "flux3-klein" });
-    });
-  }
 
   test("edits: sends each reference as a data URL in ref_images, and provider_options untranslated", async () => {
     harness = await startHarness(localSetup());
@@ -85,6 +70,7 @@ describe("generate_image with the sdcpp Protocol", () => {
     expect(await bodyOf(imgGenUrl)).toEqual({
       prompt: "a red fox",
       batch_count: 1,
+      model: { recipe: "flux3-klein" },
       ref_images: [png, png],
       width: 768,
       sample_params: { sample_steps: 8 },
@@ -92,60 +78,54 @@ describe("generate_image with the sdcpp Protocol", () => {
   });
 });
 
-describe("an sdcpp Runtime that is not ready", () => {
-  test("waits out a load under way, then generates without loading again", async () => {
-    harness = await startHarness(
-      localSetup({ [statusUrl]: inTurn(recorded("sdcpp/status-loading.json"), recorded("sdcpp/status-loading.json"), recorded("sdcpp/status-ready.json")) }),
-    );
-    ok(await generate());
-    expect(harness.requests.map((request) => `${request.method} ${request.url}`)).toEqual([statusUrl, statusUrl, statusUrl, imgGenUrl, jobUrl]);
+describe("loading a Model's recipe", () => {
+  test("a recipe that fails to load fails the Job with what the Runtime said", async () => {
+    harness = await startHarness(localSetup({ [jobUrl]: recorded("sdcpp/job-failed-load.json") }));
+    const result = await generate();
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("failed to load diffusion model");
   });
 
-  test("when the answer to a load is lost, goes by the Runtime's status", async () => {
+  test("a recipe the Runtime does not know is reported as it said, not as a rejected option", async () => {
+    harness = await startHarness(localSetup({ [imgGenUrl]: recorded("sdcpp/unknown-recipe.json", 400) }));
+    const result = await generate({ provider_options: { width: 768 } });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("unknown recipe");
+    expect(textOf(result)).not.toContain("rejected an option");
+  });
+
+  test("provider_options may not choose another recipe: litevision names the Model's own", async () => {
+    harness = await startHarness(localSetup());
+    const result = await generate({ provider_options: { model: { recipe: "z-image-turbo" } } });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("provider_options, and the Model's Standing Options they are merged over, may not set `model`");
+    expect(harness.requests).toHaveLength(0);
+  });
+});
+
+describe("cancel_job on an sdcpp Job", () => {
+  test("cancels the Job on the Runtime, which reports it cancelled", async () => {
+    let cancelled = false;
     harness = await startHarness(
       localSetup({
-        [statusUrl]: inTurn(recorded("sdcpp/status-empty.json"), recorded("sdcpp/status-loading.json"), recorded("sdcpp/status-ready.json")),
-        [loadUrl]: () => {
-          throw new Error("socket hang up");
+        [jobUrl]: (request) => recorded(cancelled ? "sdcpp/job-cancelled.json" : "sdcpp/job-generating.json")(request),
+        [cancelUrl]: (request) => {
+          cancelled = true;
+          return recorded("sdcpp/job-generating.json")(request);
         },
       }),
     );
-    ok(await generate());
-    expect(harness.requests.filter((request) => `${request.method} ${request.url}` === loadUrl)).toHaveLength(1);
+    const { job_id } = ok(await generate({ wait: false }));
+    while (!harness.requests.some((request) => `${request.method} ${request.url}` === jobUrl)) await Bun.sleep(5);
+
+    ok(await harness.client.callTool({ name: "cancel_job", arguments: { job_id } }));
+    const result = await harness.client.callTool({ name: "get_job", arguments: { job_id } });
+    expect(textOf(result)).toContain("was cancelled");
+    expect(cancelled).toBe(true);
   });
-
-  for (const [what, routes] of [
-    ["loading a Model when the Job is sent", { [imgGenUrl]: recorded("sdcpp/model-loading.json", 503) }],
-    ["left with no Model when the Job is sent", { [imgGenUrl]: recorded("sdcpp/model-not-loaded.json", 503) }],
-    [
-      "busy with another Model's Jobs",
-      { [statusUrl]: recorded("sdcpp/status-other-recipe.json"), [loadUrl]: recorded("sdcpp/model-busy.json", 409) },
-    ],
-  ] as const) {
-    test(`is reported as not ready, not as a rejected option, when ${what}`, async () => {
-      harness = await startHarness(localSetup(routes));
-      const result = await generate({ provider_options: { width: 768 } });
-
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toContain('Provider "local" is not ready for the Job');
-      expect(textOf(result)).not.toContain("rejected an option");
-      expect((await readHistory(harness))[0]).toMatchObject({ outcome: "failed", error: { kind: "not_ready" } });
-    });
-  }
-
-  for (const [what, fixture, status, said] of [
-    ["fails to load", "sdcpp/load-failed.json", 422, "Model initialization failed"],
-    ["the Runtime does not know", "sdcpp/unknown-recipe.json", 400, "unknown recipe"],
-  ] as const) {
-    test(`a recipe that ${what} is reported with what the Runtime said, and no Job is sent`, async () => {
-      harness = await startHarness(localSetup({ [statusUrl]: recorded("sdcpp/status-empty.json"), [loadUrl]: recorded(fixture, status) }));
-      const result = await generate();
-
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toContain(`Loading the Model's recipe "flux3-klein" failed: ${said}`);
-      expect(harness.requests.map((request) => `${request.method} ${request.url}`)).not.toContain(imgGenUrl);
-    });
-  }
 });
 
 describe("sdcpp failures", () => {

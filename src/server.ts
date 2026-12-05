@@ -73,8 +73,6 @@ export interface ServerDeps {
   retryDelayMs?: number;
   /** Where litevision finds the Runtime build it installed; defaults to the pinned catalog. */
   catalog?: Catalog;
-  /** How long the Runtime's Model may sit idle before it is unloaded; defaults to ten minutes. */
-  runtimeIdleMs?: number;
   /** Where local Jobs run; defaults to the shared Runtime litevision installed. */
   runtime?: Runtime;
 }
@@ -874,7 +872,7 @@ export function createServer(deps: ServerDeps): McpServer {
   const now = deps.now ?? (() => new Date());
   const cwd = deps.cwd ?? process.cwd();
   const infoDeps: ModelInfoDeps = { dirs: deps.dirs, http: deps.http, now };
-  const runtime = deps.runtime ?? new RuntimeManager({ dirs: deps.dirs, http: deps.http, catalog: deps.catalog ?? catalog, idleMs: deps.runtimeIdleMs });
+  const runtime = deps.runtime ?? new RuntimeManager({ dirs: deps.dirs, http: deps.http, catalog: deps.catalog ?? catalog });
   const jobs = new JobRunner({
     dirs: deps.dirs,
     http: deps.http,

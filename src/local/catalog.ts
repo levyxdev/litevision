@@ -75,7 +75,7 @@ export interface Catalog {
   models: LocalModel[];
 }
 
-const release = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1104-5dcfa79";
+const release = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1196-2759cb0";
 
 const hf = (repo: string, revision: string, path: string) => `https://huggingface.co/${repo}/resolve/${revision}/${path}`;
 
@@ -94,7 +94,7 @@ function diffusionQuants(repo: string, revision: string, nameOf: (quant: string)
   return Object.fromEntries(quants.map(([quant, size, sha256]) => [quant, { diffusion_model: file("diffusion_models", nameOf(quant), size, sha256) }]));
 }
 
-const sdcppDocs = (page: string) => `https://github.com/leejet/stable-diffusion.cpp/blob/master-1104-5dcfa79/docs/models/${page}`;
+const sdcppDocs = (page: string) => `https://github.com/leejet/stable-diffusion.cpp/blob/master-1196-2759cb0/docs/models/${page}`;
 
 const flux3Klein: LocalModel = {
   name: "flux-3-klein",
@@ -361,24 +361,24 @@ const qwenImageTurbo: LocalModel = {
 export const catalog: Catalog = {
   runtime: {
     "macos-arm64": {
-      tag: "master-1104-5dcfa79",
+      tag: "master-1196-2759cb0",
       binary: "sd-server",
       archives: [
         {
-          url: `${release}/sd-master-5dcfa79-bin-Darwin-macOS-26.7.2-arm64.zip`,
-          size: 38234884,
-          sha256: "c1d93bfc0bdcddbf3e62d41dd63597cae69ec712804993bd4ad11599bbdcdd4b",
+          url: `${release}/sd-master-2759cb0-bin-Darwin-macOS-26.7.2-arm64.zip`,
+          size: 47929610,
+          sha256: "f4f325d69034110bf26865bf03ec3756e8339133e897389c3e14c77d7619f0a1",
         },
       ],
     },
     "windows-cuda12": {
-      tag: "master-1104-5dcfa79",
+      tag: "master-1196-2759cb0",
       binary: "sd-server.exe",
       archives: [
         {
-          url: `${release}/sd-master-5dcfa79-bin-win-cuda12-x64.zip`,
-          size: 412309812,
-          sha256: "c7132d6f7e36dee6c39d3d51e8970470c615e5c9c8db498d6f73d5c14b4b1f5d",
+          url: `${release}/sd-master-2759cb0-bin-win-cuda12-x64.zip`,
+          size: 429629255,
+          sha256: "21225e0052c4d2187bf117c4f0566f7a9f8ba959f2294bf95ac69cd853f240cd",
         },
         {
           url: `${release}/cudart-sd-bin-win-cu12-x64.zip`,

@@ -21,34 +21,34 @@ interface Entry {
 }
 
 interface Turn {
-  /** The Job holding the turn, or {@link idleTurn} while litevision unloads the Runtime's Model. */
+  /** The Job holding the turn. */
   jobId: string;
   pid: number;
   token: string;
 }
 
-/** What the queue remembers between Jobs: the Model the Runtime last ran, and when its last Job ended. */
-export interface QueueState {
+/** What the queue remembers between Jobs: the Model the Runtime last ran. */
+interface QueueState {
   model: string | null;
-  endedAt: number;
 }
-
-/** What the turn names while no Job holds it, but the Runtime's Model is being unloaded. */
-const idleTurn = "idle";
 
 const folderOf = (dirs: Dirs) => join(dirs.home, "queue");
 const entryPath = (dirs: Dirs, jobId: string) => join(folderOf(dirs), `${jobId}.job`);
 const turnPath = (dirs: Dirs) => join(folderOf(dirs), "turn");
 const statePath = (dirs: Dirs) => join(folderOf(dirs), "state.json");
 
-/** What the queue remembers; before any local Job, no Model and no end. */
-export async function readQueueState(dirs: Dirs): Promise<QueueState> {
-  return (await readJson<QueueState>(statePath(dirs))) ?? { model: null, endedAt: 0 };
+/** What the queue remembers; before any local Job, no Model. */
+async function readQueueState(dirs: Dirs): Promise<QueueState> {
+  return (await readJson<QueueState>(statePath(dirs))) ?? { model: null };
 }
 
-/** Records which Model the Runtime holds now and when its last Job ended. */
-export async function writeQueueState(dirs: Dirs, state: QueueState): Promise<void> {
+async function writeQueueState(dirs: Dirs, state: QueueState): Promise<void> {
   await writeFileAtomic(statePath(dirs), JSON.stringify(state));
+}
+
+/** Forgets the Model the Runtime last ran, as a new Runtime holds none. */
+export async function forgetModel(dirs: Dirs): Promise<void> {
+  await writeQueueState(dirs, { model: null });
 }
 
 /** The Jobs waiting or running, oldest first. A Job whose process has died is removed. */
@@ -131,7 +131,7 @@ export class QueuePlace {
   async leave(): Promise<void> {
     await rm(entryPath(this.dirs, this.entry.jobId), { force: true });
     if (this.token === undefined) return;
-    await writeQueueState(this.dirs, { model: this.entry.modelId, endedAt: Date.now() });
+    await writeQueueState(this.dirs, { model: this.entry.modelId });
     await releaseTurn(this.dirs, this.token);
     this.token = undefined;
   }
@@ -142,22 +142,4 @@ export async function withdraw(dirs: Dirs, jobId: string): Promise<boolean> {
   const entry = await readJson<Entry>(entryPath(dirs, jobId));
   await rm(entryPath(dirs, jobId), { force: true });
   return entry !== undefined && isAlive(entry.pid);
-}
-
-/**
- * Runs `work` holding the turn, when no Job holds it or waits for it; for unloading an idle Runtime. Says whether it
- * ran.
- */
-export async function whileIdle(dirs: Dirs, work: () => Promise<void>): Promise<boolean> {
-  await mkdir(folderOf(dirs), { recursive: true });
-  if ((await turnHeld(dirs)) || (await liveEntries(dirs)).length > 0) return false;
-  const token = await claimTurn(dirs, idleTurn);
-  if (token === undefined) return false;
-  try {
-    // A Job that joined meanwhile waits for the turn, and gets it once the work is done.
-    await work();
-    return true;
-  } finally {
-    await releaseTurn(dirs, token);
-  }
 }
