@@ -42,7 +42,7 @@ describe("local install", () => {
     expect(output).toContain("Q4_K, for 16 GB unified memory");
     expect(output).toContain("FLUX Kommunity License");
     expect(output).toContain("Speed: about 8 minutes per 1024x1024 image");
-    await access(home("runtime", tag, "build", "bin", "sd-server"), constants.X_OK);
+    await access(home("runtime", tag, "sd-server"), constants.X_OK);
     const files = {
       diffusion_model: "diffusion_models/flux3-image-klein-Q4_K.gguf",
       llm: "text_encoders/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
@@ -237,7 +237,7 @@ describe("local install", () => {
     await writeFile(home("runtime", tag, "leftover"), "");
     const { code, output } = await install(["--yes"]);
     expect(code, output).toBe(0);
-    await access(home("runtime", tag, "build", "bin", "sd-server"), constants.X_OK);
+    await access(home("runtime", tag, "sd-server"), constants.X_OK);
   });
 
   test("when another Model has the Model's name as its Alias, takes the next free one", async () => {
@@ -352,7 +352,7 @@ describe("local remove", () => {
     expect(code, output).toBe(0);
     // The folders it left empty go too; the Runtime stays for the next local Model.
     expect(await exists(home("models"))).toBe(false);
-    await access(home("runtime", tag, "build", "bin", "sd-server"), constants.X_OK);
+    await access(home("runtime", tag, "sd-server"), constants.X_OK);
     const after = await config();
     expect(after.models).toEqual([]);
     expect(after.defaultImageModel).toBeUndefined();
