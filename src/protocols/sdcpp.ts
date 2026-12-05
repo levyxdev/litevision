@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { HttpTransport } from "../http.ts";
+import { catalog, localModelOf } from "../local/catalog.ts";
 import { httpProviderError, providerError } from "./errors.ts";
 import { sdcppGuide } from "./guides/sdcpp.ts";
 import { sendToProvider } from "./send.ts";
@@ -9,7 +10,8 @@ import type { GeneratedImage, JobContext, JobImages, ModelTarget, ProtocolAdapte
  * stable-diffusion.cpp's `sd-server`, a Runtime on the User's own machine: no account, no Credential. Jobs go through
  * its native asynchronous API. A Model's model id is the id of a recipe in the Runtime's model folder whose `models`
  * name the weight files; a built-in recipe names none. Each Job names its recipe, and the Runtime loads it, with those
- * files, in place of whatever it holds when the Job starts.
+ * files, in place of whatever it holds when the Job starts. A Model that edits only with a LoRA gets it on each Job with
+ * References.
  */
 
 const docs = "https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/server/api.md";
@@ -36,6 +38,9 @@ async function errorOf(response: Response, providerId: string, options: readonly
   const message = [body.error, body.message].filter((part) => part !== undefined).join(": ") || response.statusText || "no reason given";
   return httpProviderError(providerId, { status: response.status, codes: [body.code], message, options });
 }
+
+/** The LoRA a Model litevision installs edits with, as sd-server names it in `loras/`; none for most. */
+const editLoraOf = (modelId: string) => localModelOf(catalog, modelId)?.editLora?.name;
 
 const dataUrl = (reference: { mimeType: string; bytes: Uint8Array }) =>
   `data:${reference.mimeType};base64,${Buffer.from(reference.bytes).toString("base64")}`;
@@ -88,11 +93,13 @@ export const sdcpp: ProtocolAdapter = {
   reservedOptions: ["model", "prompt", "ref_images"],
 
   async submit(request, target, http, context) {
+    const editLora = request.references.length === 0 ? undefined : editLoraOf(target.modelId);
     const body = {
       prompt: request.prompt,
       batch_count: request.n,
       model: { recipe: target.modelId },
       ...(request.references.length === 0 ? {} : { ref_images: request.references.map(dataUrl) }),
+      ...(editLora === undefined ? {} : { lora: [{ path: editLora, multiplier: 1 }] }),
       ...request.providerOptions,
     };
     const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };

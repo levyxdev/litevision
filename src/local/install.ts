@@ -10,7 +10,7 @@ import { ConfigError, defaultKey } from "../config.ts";
 import { isPlainObject, readConfigObject, updateConfig, writeFileAtomic, type ConfigObject } from "../config-store.ts";
 import type { Dirs } from "../dirs.ts";
 import type { HttpTransport } from "../http.ts";
-import { licenceLine, memoryLabel, platformLabel, type Catalog, type LocalModel, type PinnedFile, type Platform, type WeightFile } from "./catalog.ts";
+import { fileId, licenceLine, memoryLabel, platformLabel, type Catalog, type LocalModel, type PinnedFile, type Platform, type WeightFile } from "./catalog.ts";
 import type { Hardware } from "./hardware.ts";
 import { localProtocol, localProviderId } from "./provider.ts";
 
@@ -49,8 +49,6 @@ export async function runLocal(command: LocalCommand, deps: LocalDeps): Promise<
 const runtimeRoot = (dirs: Dirs) => join(dirs.home, "runtime");
 export const modelRoot = (dirs: Dirs) => join(dirs.home, "models");
 const recipePath = (dirs: Dirs, model: LocalModel) => join(modelRoot(dirs), "recipes", `${model.recipe.id}.json`);
-/** How sd-server names a file in its first model folder: its path there. */
-const fileId = (file: WeightFile) => `${file.folder}/${file.name}`;
 
 /** Where a file id from a recipe lives, or undefined for one outside the model folder, which is never touched. */
 function weightPath(dirs: Dirs, id: string): string | undefined {
@@ -282,6 +280,9 @@ async function removeEmptyFolders(root: string, folders: string[]): Promise<void
   }
 }
 
+/** The edit LoRA, which no recipe names; none for most Models. */
+const editLoras = (model: LocalModel) => (model.editLora === undefined ? [] : [model.editLora]);
+
 const modelsOf = (config: ConfigObject): Array<Record<string, unknown>> => (Array.isArray(config.models) ? config.models.filter(isPlainObject) : []);
 const isInstalledModel = (model: Record<string, unknown>, local: LocalModel) => model.provider === localProvider.id && model.modelId === local.recipe.id;
 
@@ -335,7 +336,7 @@ async function install(command: Extract<LocalCommand, { action: "install" }>, de
   const folders = modelFolders(config);
   const reuse: Array<[WeightFile, string]> = [];
   const toDownload: WeightFile[] = [];
-  for (const [, file] of files) {
+  for (const file of [...files.map(([, file]) => file), ...editLoras(model)]) {
     if (await matches(target(file), file)) continue;
     const found = await findReusable(folders, file);
     if (found === undefined) toDownload.push(file);
@@ -410,7 +411,7 @@ async function remove(command: Extract<LocalCommand, { action: "remove" }>, deps
   const others = recipes.filter((recipe) => recipe !== installed);
   const files = (installed?.files ?? []).filter((file) => weightPath(dirs, file) !== undefined);
   const usedBy = (file: string) => others.filter((recipe) => recipe.files.includes(file)).map((recipe) => recipe.id);
-  const deleted = files.filter((file) => usedBy(file).length === 0);
+  const deleted = [...files.filter((file) => usedBy(file).length === 0), ...editLoras(model).map(fileId)];
   let freed = 0;
   for (const file of deleted) freed += await stat(weightPath(dirs, file)!).then((stats) => stats.size, () => 0);
 

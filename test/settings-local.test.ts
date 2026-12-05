@@ -22,20 +22,20 @@ const kleinModel = { alias: "flux-3-klein", provider: "local", modelId: klein.re
 const installed = { config: { providers: [local], models: [kleinModel] }, hardware: mac };
 
 /** What `local install` leaves in place: the Runtime binary, the recipe and the weight files it names. */
-async function install(h: SettingsHarness, { runtime = true, skip = [] as string[] } = {}) {
+async function install(h: SettingsHarness, { runtime = true, skip = [] as string[], model = klein } = {}) {
   const build = catalog.runtime["macos-arm64"];
   if (runtime) {
     await mkdir(join(h.dirs.home, "runtime", build.tag, "build", "bin"), { recursive: true });
     await writeFile(join(h.dirs.home, "runtime", build.tag, "build", "bin", build.binary), "");
   }
-  const files = Object.values({ ...klein.files, ...klein.quants.Q4_K }).map((file) => `${file.folder}/${file.name}`);
+  const files = Object.values({ ...model.files, ...model.quants.Q4_K }).map((file) => `${file.folder}/${file.name}`);
   for (const file of files.filter((candidate) => !skip.includes(candidate))) {
     await mkdir(join(h.dirs.home, "models", file, ".."), { recursive: true });
     await writeFile(join(h.dirs.home, "models", file), "weights");
   }
   await mkdir(join(h.dirs.home, "models", "recipes"), { recursive: true });
   const models = Object.fromEntries(files.map((file, index) => [`slot${index}`, file]));
-  await writeFile(join(h.dirs.home, "models", "recipes", `${klein.recipe.id}.json`), JSON.stringify({ ...klein.recipe, models }));
+  await writeFile(join(h.dirs.home, "models", "recipes", `${model.recipe.id}.json`), JSON.stringify({ ...model.recipe, models }));
   return files;
 }
 
@@ -72,6 +72,17 @@ describe("the local Provider on the settings page", () => {
     expect(result).toBe("failure");
     expect(message).toContain(`models/${vae}`);
     expect(message).not.toContain("sd-server");
+  });
+
+  test("its connection test names a missing edit LoRA, which no recipe names", async () => {
+    const moss = catalog.models.find((model) => model.name === "moss-image")!;
+    const mossModel = { alias: "moss-image", provider: "local", modelId: moss.recipe.id, protocol: "sdcpp", modality: "image" };
+    const h = await start({ config: { providers: [local], models: [mossModel] }, hardware: mac });
+    await install(h, { model: moss });
+    const { result, message } = (await testLocal()).json();
+    expect(result).toBe("failure");
+    expect(message).toContain("models/loras/armV5-moss-edit-lora.safetensors");
+    expect(message).toContain("npx -y litevision local install moss-image");
   });
 
   test("on Windows its connection test names a missing NVIDIA driver", async () => {

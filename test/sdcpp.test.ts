@@ -10,13 +10,13 @@ const imgGenUrl = `POST ${root}/sdcpp/v1/img_gen`;
 const jobUrl = `GET ${root}/sdcpp/v1/jobs/job_01HTXYZABC`;
 const cancelUrl = `POST ${root}/sdcpp/v1/jobs/job_01HTXYZABC/cancel`;
 
-/** The local Provider, with no Credential or address, its Runtime answering from recorded responses, and FLUX 3 Klein ready on it. */
-function localSetup(routes: HarnessOptions["routes"] = {}): HarnessOptions {
+/** The local Provider, with no Credential or address, its Runtime answering from recorded responses, and a Model (FLUX 3 Klein) ready on it. */
+function localSetup(routes: HarnessOptions["routes"] = {}, modelId = "flux3-klein"): HarnessOptions {
   return {
     runtimeAt: root,
     config: {
       providers: [{ id: "local" }],
-      models: [{ alias: "flux3", provider: "local", modelId: "flux3-klein", protocol: "sdcpp" }],
+      models: [{ alias: "flux3", provider: "local", modelId, protocol: "sdcpp" }],
       defaultImageModel: "flux3",
     },
     routes: {
@@ -75,6 +75,20 @@ describe("generate_image with the sdcpp Protocol", () => {
       width: 768,
       sample_params: { sample_steps: 8 },
     });
+  });
+});
+
+describe("MOSS-Image's edit LoRA", () => {
+  test("a Job with a Reference gets the edit LoRA, and one without does not", async () => {
+    harness = await startHarness(localSetup({}, "moss-image-sft"));
+    ok(await generate());
+    expect(await bodyOf(imgGenUrl)).toEqual({ prompt: "a red fox", batch_count: 1, model: { recipe: "moss-image-sft" } });
+
+    harness.requests.length = 0;
+    const reference = join(harness.cwd, "fox.png");
+    await writeFile(reference, tinyPng);
+    ok(await generate({ references: [reference] }));
+    expect((await bodyOf(imgGenUrl)).lora).toEqual([{ path: "armV5-moss-edit-lora.safetensors", multiplier: 1 }]);
   });
 });
 

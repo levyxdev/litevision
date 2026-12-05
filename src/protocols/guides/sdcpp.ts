@@ -23,7 +23,7 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 /** The weights each quantisation downloads in all, and the memory `local install` chooses each for. */
 function memoryNote(model: LocalModel): string {
-  const shared = Object.values(model.files).reduce((sum, file) => sum + file.size, 0);
+  const shared = [...Object.values(model.files), ...(model.editLora === undefined ? [] : [model.editLora])].reduce((sum, file) => sum + file.size, 0);
   const sizes = Object.entries(model.quants).map(([quant, files]) => `${quant} ${gb(shared + Object.values(files).reduce((sum, file) => sum + file.size, 0))}`);
   const fits = (Object.keys(model.fit) as Platform[]).map(
     (platform) => `on ${platformLabel[platform]}, ${model.fit[platform].map(([gbFrom, quant]) => `${quant} from ${gbFrom} GB ${memoryLabel[platform]}`).join(", ")}`,
@@ -58,7 +58,7 @@ function guideOf(model: LocalModel): ParameterGuide {
     },
     { name: "sample_params.sample_method", values: samplers, default: defaults.sampling_method, price: "no effect." },
     { name: "sample_params.scheduler", values: schedulers, default: "the Model's own", price: "no effect." },
-    ...(features.includes("flow_shift") ? [{ name: "sample_params.flow_shift", values: "a number.", default: "the Model's own", price: "no effect." }] : []),
+    ...(features.includes("flow_shift") ? [{ name: "sample_params.flow_shift", values: "a number.", default: String(defaults.flow_shift ?? "the Model's own"), price: "no effect." }] : []),
     ...(defaults.custom_sigmas === undefined
       ? []
       : [

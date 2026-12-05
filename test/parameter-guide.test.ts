@@ -226,6 +226,7 @@ describe("list_models: the Parameter Guides of local Models", () => {
     ["z-image-turbo", "Apache License 2.0", "9", false],
     ["qwen-image-21", "Qwen Research License", "20", true],
     ["qwen-image-21-turbo", "Qwen Research License", "8", true],
+    ["moss-image-sft", "Apache License 2.0", "20", true],
   ] as const) {
     test(`${modelId}: its licence, the recipe's steps, ${references ? "reference images" : "no reference images"}, and the memory each quantisation needs`, async () => {
       const guide = await localGuide(modelId);
@@ -242,6 +243,16 @@ describe("list_models: the Parameter Guides of local Models", () => {
     const guide = await localGuide("qwen-image-21");
     expect(guide.notes.join("\n")).toContain("Non-commercial use only");
     expect(parameter(guide, "width")?.values).toContain("multiple of 32");
+  });
+
+  test("the MOSS-Image guide gives the recipe's guidance and flow shift, says to write the prompt in full, and never mentions the edit LoRA", async () => {
+    const guide = await localGuide("moss-image-sft");
+    expect(parameter(guide, "sample_params.guidance.txt_cfg")?.default).toBe("3");
+    expect(parameter(guide, "sample_params.flow_shift")?.default).toBe("5");
+    const notes = guide.notes.join("\n");
+    expect(notes).toContain("in full");
+    expect(notes).toContain("Qwen-Image-2.1");
+    expect(JSON.stringify(guide)).not.toMatch(/lora/i);
   });
 
   test("the FLUX 3 Klein guide carries what was measured on the 16 GB M4 Mac", async () => {

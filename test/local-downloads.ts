@@ -76,6 +76,7 @@ export async function fakeDownloads(): Promise<FakeDownloads> {
     ...model,
     files: mapSlots(model.files),
     quants: Object.fromEntries(Object.entries(model.quants).map(([quant, slots]) => [quant, mapSlots(slots)])),
+    ...(model.editLora === undefined ? {} : { editLora: fake(model.editLora) }),
   }));
 
   return { catalog: { runtime, models }, routes, weights, urlOf };

@@ -16,6 +16,9 @@ export interface WeightFile extends PinnedFile {
   name: string;
 }
 
+/** How sd-server names a weight file in its first model folder: its path there. */
+export const fileId = (file: WeightFile) => `${file.folder}/${file.name}`;
+
 /** The machines a Runtime build exists for: Apple Silicon, and Windows with an NVIDIA GPU (CUDA 12). */
 export type Platform = "macos-arm64" | "windows-cuda12";
 
@@ -39,7 +42,7 @@ export interface Recipe {
   /** What width and height are multiples of; sd-server's default is 8. */
   size_multiple?: number;
   /** What sd-server uses for a field a request leaves out. */
-  defaults: { sampling_method: string; cfg_scale: number; steps: number; width: number; height: number; custom_sigmas?: number[] };
+  defaults: { sampling_method: string; cfg_scale: number; steps: number; width: number; height: number; flow_shift?: number; custom_sigmas?: number[] };
   features: string[];
   [field: string]: unknown;
 }
@@ -66,6 +69,11 @@ export interface LocalModel {
   files: Record<string, WeightFile>;
   /** The weights each quantisation adds, by recipe slot, largest first. */
   quants: Record<string, Record<string, WeightFile>>;
+  /**
+   * The LoRA the Model edits with, which litevision adds to each Job with References. It is saved in `loras/`, where
+   * sd-server finds it by `name`. No recipe names it, and the Agent never sees it.
+   */
+  editLora?: WeightFile & { folder: "loras" };
   /** The quantisation to choose for at least this much memory, in GB, largest first; below the last, it will likely not fit. */
   fit: Record<Platform, Array<[minimumGb: number, quant: string]>>;
 }
@@ -74,6 +82,9 @@ export interface Catalog {
   runtime: Record<Platform, RuntimeBuild>;
   models: LocalModel[];
 }
+
+/** The Model litevision installs with this recipe id; none for a recipe of the User's own. */
+export const localModelOf = (catalog: Catalog, modelId: unknown) => catalog.models.find((model) => model.recipe.id === modelId);
 
 const release = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1196-2759cb0";
 
@@ -95,6 +106,14 @@ function diffusionQuants(repo: string, revision: string, nameOf: (quant: string)
 }
 
 const sdcppDocs = (page: string) => `https://github.com/leejet/stable-diffusion.cpp/blob/master-1196-2759cb0/docs/models/${page}`;
+
+/** FLUX.2's VAE, which FLUX 3 Image Klein and MOSS-Image share. */
+const flux2Vae = pinned("Comfy-Org/Flux-2-Klein-4B", "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965")(
+  "vae",
+  "split_files/vae/flux2-vae.safetensors",
+  336211292,
+  "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+);
 
 const flux3Klein: LocalModel = {
   name: "flux-3-klein",
@@ -136,12 +155,7 @@ const flux3Klein: LocalModel = {
       2497281664,
       "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
     ),
-    vae: pinned("Comfy-Org/Flux-2-Klein-4B", "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965")(
-      "vae",
-      "split_files/vae/flux2-vae.safetensors",
-      336211292,
-      "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
-    ),
+    vae: flux2Vae,
   },
   quants: diffusionQuants("leejet/flux-3-image-klein-GGUF", "57dfa91df2284f4985a4107c399d05d12e0f9b63", (quant) => `flux3-image-klein-${quant}.gguf`, [
     ["Q8_0", 6151716032, "8b71ffd749bcacbd50cc0acca4f2d31a044c94412743e1e780db99bf13f89752"],
@@ -358,6 +372,90 @@ const qwenImageTurbo: LocalModel = {
   fit: qwenFit("Q4_K_M"),
 };
 
+const qwen35 = pinned("unsloth/Qwen3.5-9B-GGUF", "3885219b6810b007914f3a7950a8d1b469d598a5");
+
+const mossImage: LocalModel = {
+  name: "moss-image",
+  title: "MOSS-Image SFT",
+  does: "generate, edit",
+  licence: { name: "Apache License 2.0", terms: "free for commercial use", url: "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT", commercial: true },
+  speed: "not measured yet; it takes 20 steps by default, each running the Model twice at its guidance of 3",
+  docsUrl: sdcppDocs("moss_image.md"),
+  guideNotes: [
+    "Strong at text in images, Chinese included, and at long prompts; the alternative to Qwen-Image-2.1 that is free for commercial use.",
+    "stable-diffusion.cpp has no prompt enhancement for it: write the prompt in full.",
+    "stable-diffusion.cpp applies skip-layer guidance on layer 22 itself.",
+  ],
+  // sd-server's moss-image-sft, with reference images and the vision projector they need.
+  recipe: {
+    schema_version: 1,
+    id: "moss-image-sft",
+    name: "MOSS Image SFT",
+    size_multiple: 16,
+    description: "MOSS-Image-SFT with its matching text encoder and FLUX.2 VAE or TAE. Editing needs the Qwen 3.5 vision projector and the MOSS-Image-Edit-HQ LoRA.",
+    model_url: "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT",
+    slots: [
+      { id: "diffusion_model", required: true },
+      { id: "llm", required: true, label: "Qwen 3.5 9B Text Encoder" },
+      { id: "llm_vision", required: false, label: "Qwen 3.5 9B vision projector" },
+      { id: "tokenizer", required: true, label: "Qwen 3.5 tokenizer.json" },
+      { id: "vae", required: false },
+      { id: "tae", required: false },
+    ],
+    required_any: [["vae", "tae"]],
+    defaults: { cfg_scale: 3, steps: 20, width: 1024, height: 1024, flow_shift: 5, sampling_method: "euler" },
+    features: ["flow_shift", "slg", "ref_images"],
+  },
+  files: {
+    llm: qwen35("text_encoders", "Qwen3.5-9B-Q4_K_M.gguf", 5680522464, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"),
+    llm_vision: qwen35(
+      "text_encoders",
+      "mmproj-F16.gguf",
+      918166080,
+      "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+      "Qwen3.5-9B-mmproj-F16.gguf",
+    ),
+    tokenizer: pinned("OpenMOSS-Team/MOSS-Image-SFT", "f972bd4b4b9e3852133cc5da954d87bc32cd8fb9")(
+      "tokenizers",
+      "tokenizer/tokenizer.json",
+      19989325,
+      "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+      "tokenizer_qwen3.5.json",
+    ),
+    vae: flux2Vae,
+  },
+  // Its author's recommended checkpoint.
+  editLora: {
+    ...pinned("akhaliq/MOSS-Image-Edit-HQ", "ee1493ba577437e70b88bc4499b85cc7aa4594ca")(
+      "loras",
+      "armV5-moss-edit-lora.safetensors",
+      495529280,
+      "5f17fd0a8e7ef3080601e5cd161b70288a635659a5f9afb6b27aaf3d1b895273",
+    ),
+    folder: "loras",
+  },
+  quants: diffusionQuants("leejet/MOSS-Image-SFT-GGUF", "2df0cb525ccf55467c6f8a9ee52fa8310db23b34", (quant) => `MOSS-Image-SFT-${quant}.gguf`, [
+    ["Q8_0", 5705571168, "740040af6492ae5f951d5b7a8cb56927c1a02e64696f4bd4bd124bb798ce5635"],
+    ["Q6_K", 4553644896, "122876a8bbb1a03fe748ee278b643641d503da731ed06e3445d17f574b11d7ca"],
+    ["Q5_K", 3921943392, "0f4400bafdf52f08d4ad7d2554564fd41a07964f4e4e98ff13045cd1d212720a"],
+    ["Q4_K", 3327400800, "902dbb0364d8b313cd91792b3cfe7c87b987386f0c5414986f3f1027b82b2225"],
+    ["Q3_K", 2695699296, "e11818d793ff0ae01d6a3430e0449e926fd636d6d35e62be030dbfbe2c790e17"],
+    ["Q2_K", 2212633440, "62d55b5b096a99fae2de69f08b1fbe825c1c1799e11772f1b592357efbd311b7"],
+  ]),
+  fit: {
+    "macos-arm64": [
+      [32, "Q8_0"],
+      [24, "Q6_K"],
+      [16, "Q4_K"],
+    ],
+    "windows-cuda12": [
+      [24, "Q8_0"],
+      [16, "Q6_K"],
+      [12, "Q4_K"],
+    ],
+  },
+};
+
 export const catalog: Catalog = {
   runtime: {
     "macos-arm64": {
@@ -388,5 +486,5 @@ export const catalog: Catalog = {
       ],
     },
   },
-  models: [flux3Klein, zImageTurbo, qwenImage, qwenImageTurbo],
+  models: [flux3Klein, zImageTurbo, qwenImage, qwenImageTurbo, mossImage],
 };

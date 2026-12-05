@@ -2,15 +2,16 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { isPlainObject, readConfigObject } from "../config-store.ts";
 import type { Dirs } from "../dirs.ts";
-import { platformLabel, type Catalog } from "./catalog.ts";
+import { fileId, localModelOf, platformLabel, type Catalog } from "./catalog.ts";
 import type { Hardware } from "./hardware.ts";
 import { modelRoot, readRecipes, runtimeBinary } from "./install.ts";
 import { localProviderId } from "./provider.ts";
 import type { ConnectionTestResult } from "../settings/connection.ts";
 
 /**
- * The settings page's connection test for the local Provider: whether the Runtime, each local Model's recipe and weight
- * files and, on Windows, the NVIDIA driver are in place, naming whatever is missing. Nothing is started or downloaded.
+ * The settings page's connection test for the local Provider: whether the Runtime, each local Model's recipe, weight
+ * files and edit LoRA and, on Windows, the NVIDIA driver are in place, naming whatever is missing. Nothing is started
+ * or downloaded.
  */
 export async function checkLocal(dirs: Dirs, catalog: Catalog, hardware: Hardware): Promise<ConnectionTestResult> {
   if (hardware.platform === undefined) {
@@ -27,14 +28,16 @@ export async function checkLocal(dirs: Dirs, catalog: Catalog, hardware: Hardwar
   const config = await readConfigObject(dirs);
   const models = (Array.isArray(config.models) ? config.models.filter(isPlainObject) : []).filter((model) => model.provider === localProviderId);
   const recipes = await readRecipes(dirs);
-  const nameOf = (model: Record<string, unknown>) => catalog.models.find((candidate) => candidate.recipe.id === model.modelId)?.name;
+  const nameOf = (model: Record<string, unknown>) => localModelOf(catalog, model.modelId)?.name;
   // Installing a Model again puts back its weights, and the Runtime too.
   const reinstall = new Set<string>();
   for (const model of models) {
     const recipe = recipes.find((candidate) => candidate.id === model.modelId);
     const before = missing.length;
     if (recipe === undefined) missing.push(`the recipe of "${String(model.alias)}", models/recipes/${String(model.modelId)}.json`);
-    for (const file of recipe?.files ?? []) {
+    // The edit LoRA, which no recipe names.
+    const lora = localModelOf(catalog, model.modelId)?.editLora;
+    for (const file of [...(recipe?.files ?? []), ...(lora === undefined ? [] : [fileId(lora)])]) {
       const isFile = await stat(resolve(modelRoot(dirs), file)).then((stats) => stats.isFile(), () => false);
       if (!isFile) missing.push(`models/${file}, for "${String(model.alias)}"`);
     }

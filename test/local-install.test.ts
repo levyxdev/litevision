@@ -278,7 +278,7 @@ describe("local install", () => {
   });
 });
 
-describe("the four local Models", () => {
+describe("the local Models", () => {
   const installModel = (name: string, args: string[] = ["--yes"]) => harness!.cli(["local", "install", name, ...args], { hardware: mac16 });
   const recipeOf = async (id: string) => JSON.parse(await readFile(home("models", "recipes", `${id}.json`), "utf8"));
   const qwenShared = {
@@ -305,6 +305,39 @@ describe("the four local Models", () => {
     });
   }
 
+  const mossModels = {
+    diffusion_model: "diffusion_models/MOSS-Image-SFT-Q4_K.gguf",
+    llm: "text_encoders/Qwen3.5-9B-Q4_K_M.gguf",
+    llm_vision: "text_encoders/Qwen3.5-9B-mmproj-F16.gguf",
+    tokenizer: "tokenizers/tokenizer_qwen3.5.json",
+    vae: "vae/flux2-vae.safetensors",
+  };
+  const mossLora = "loras/armV5-moss-edit-lora.safetensors";
+
+  test("moss-image installs its pinned files, its edit LoRA in loras/, and a recipe that takes reference images; a Job runs on it", async () => {
+    await start({ reachRuntime: true, pollIntervalMs: 5 });
+    const { code, output } = await installModel("moss-image");
+    expect(code, output).toBe(0);
+    const stored = await recipeOf("moss-image-sft");
+    expect(stored.models).toEqual(mossModels);
+    expect(stored.features).toContain("ref_images");
+    expect(stored.slots.map((slot: { id: string }) => slot.id)).toContain("llm_vision");
+    for (const path of [...Object.values(mossModels), mossLora]) expect(await readFile(home("models", path))).toEqual(downloads.weights.get(path)!);
+    expect((await config()).models).toEqual([{ alias: "moss-image", provider: "local", modelId: "moss-image-sft", protocol: "sdcpp", modality: "image" }]);
+
+    const result = await harness!.client.callTool({ name: "generate_image", arguments: { prompt: "a red fox", model: "moss-image" } });
+    expect(result.isError, textOf(result)).toBeFalsy();
+  });
+
+  test("removing moss-image deletes its edit LoRA with its weights", async () => {
+    await start();
+    expect((await installModel("moss-image")).code).toBe(0);
+    const { code, output } = await harness!.cli(["local", "remove", "moss-image", "--yes"]);
+    expect(code, output).toBe(0);
+    expect(output).toContain(mossLora);
+    expect(await exists(home("models"))).toBe(false);
+  });
+
   test("Qwen-Image-2.1 and its Turbo share the text encoder and VAE: the second downloads only its diffusion model, and removing one keeps them", async () => {
     await start();
     expect((await installModel("qwen-image-2.1-turbo")).code).toBe(0);
@@ -329,7 +362,7 @@ describe("the four local Models", () => {
     });
   }
 
-  for (const name of ["flux-3-klein", "z-image-turbo"]) {
+  for (const name of ["flux-3-klein", "z-image-turbo", "moss-image"]) {
     test(`installing ${name} does not call it non-commercial`, async () => {
       await start();
       expect((await installModel(name, [])).output).not.toContain("Non-commercial");
