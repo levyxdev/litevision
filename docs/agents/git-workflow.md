@@ -11,10 +11,10 @@ An urgent fix is an ordinary commit on `dev`, shipped as a patch release.
 
 ## Release
 
-1. On `dev`: `bun run typecheck && bun test`.
-2. Bump `version` in `package.json`, commit `Release X.Y.Z`.
-3. `git switch main && git merge --ff-only dev`. If it refuses, `main` has a commit `dev` lacks: `git switch dev && git merge main` and start again.
-4. `git tag vX.Y.Z && git push origin main dev vX.Y.Z`.
-5. `npm publish` (`prepublishOnly` runs typecheck, tests and build). Run it in a terminal the User can see and type in, and tell them to complete npm's two-factor check there: a browser link or a one-time code. If npm answers 401, the login expired: run `npm login` there first, which the User completes the same way. The registry can take minutes to show the new version: when the User says it is published, believe them and go on.
-6. `gh release create vX.Y.Z --title X.Y.Z --generate-notes`, then remove `on-dev` from the issues it closed.
-7. `git switch dev`.
+`main` moves only after npm has the version, so the Skill and README on `main` never run ahead of the package.
+
+1. On `dev`: bump `version` in `package.json` and commit `Release X.Y.Z`.
+2. Ask the User to run `npm publish`; logging in is theirs too. It runs the typecheck, tests and build first. If it fails, fix on `dev` and ask again. Wait for the User to say it is published.
+3. `git switch main && git merge --ff-only dev && git tag vX.Y.Z && git push origin main dev vX.Y.Z`.
+4. `gh release create vX.Y.Z --title X.Y.Z --generate-notes`, adding `--notes "The Skill changed: run \`npx skills update\`."` when `git diff --quiet vPREV vX.Y.Z -- skills/` fails. Remove `on-dev` from the issues the release closed.
+5. `git switch dev`.
