@@ -57,11 +57,9 @@ export interface LocalModel {
   title: string;
   does: string;
   licence: { name: string; terms: string; url: string; commercial: boolean };
-  /** How fast it ran where it was measured, so the User knows before downloading. */
-  speed: string;
   /** stable-diffusion.cpp's page on the Model, the first source of its Parameter Guide. */
   docsUrl: string;
-  /** What its Parameter Guide says beyond the recipe's defaults: measurements, limits, advice. */
+  /** What its Parameter Guide says beyond the recipe's defaults: limits and advice that hold on any machine. */
   guideNotes: string[];
   /** sd-server's built-in recipe for the Model; litevision writes it, with the files it chose, as a user recipe. */
   recipe: Recipe;
@@ -125,10 +123,9 @@ const flux3Klein: LocalModel = {
     url: "https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md",
     commercial: true,
   },
-  speed: "about 8 minutes per 1024x1024 image, and about 20 for an edit, on a 16 GB M4 Mac at Q4_K; smaller images are faster",
   docsUrl: sdcppDocs("flux3.md"),
   guideNotes: [
-    "On the 16 GB M4 Mac at Q4_K, the weights took 5.9 GB of GPU memory; at 1024x1024, about 27 s per step and 30 s to decode, with heavy swapping, and about 78 s per step with one 1024x1024 reference image. A draft at 512x512 to 768x768, or with fewer steps, is much faster. Q6_K is not for 16 GB.",
+    "A draft at 512x512 to 768x768, or with fewer steps, is much faster; each reference image slows every step.",
     "Up to 10 reference images.",
   ],
   recipe: {
@@ -184,7 +181,6 @@ const zImageTurbo: LocalModel = {
   title: "Z-Image Turbo",
   does: "generate",
   licence: { name: "Apache License 2.0", terms: "free for commercial use", url: "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo", commercial: true },
-  speed: "not measured yet; it takes 9 steps by default, against 16 for FLUX 3 Image Klein",
   docsUrl: sdcppDocs("z_image.md"),
   guideNotes: ["Its recipe takes no reference images: it does not edit."],
   recipe: {
@@ -300,7 +296,6 @@ const qwenImage: LocalModel = {
   title: "Qwen-Image-2.1",
   does: "generate, edit",
   licence: qwenLicence,
-  speed: "not measured yet; it takes 20 steps by default, against 8 for Qwen-Image-2.1 Turbo",
   docsUrl: sdcppDocs("qwen_image_2.1.md"),
   guideNotes: [...qwenNotes, "stable-diffusion.cpp's examples use sample_params.guidance.txt_cfg 6 for this Model, against the recipe's 1."],
   recipe: {
@@ -333,12 +328,10 @@ const qwenImageTurbo: LocalModel = {
   title: "Qwen-Image-2.1 Turbo",
   does: "generate, edit",
   licence: { ...qwenLicence, url: "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE" },
-  speed: "about 1.5 minutes per 512x512 image, and under 2 for an edit, on a 16 GB M4 Mac at Q4_K_M; larger images take longer",
   docsUrl: sdcppDocs("qwen_image_2.1.md"),
   guideNotes: [
     ...qwenNotes,
     "Distilled for 8 steps at sample_params.guidance.txt_cfg 1.",
-    "On the 16 GB M4 Mac at Q4_K_M, the weights took 9.4 GB of GPU memory and the system swapped about 5 GB; a 512x512 image took 84 s, 68 s of it for the 8 steps, and an edit with one 512x512 reference image 103 s.",
   ],
   recipe: {
     schema_version: 1,
@@ -379,13 +372,12 @@ const mossImage: LocalModel = {
   title: "MOSS-Image SFT",
   does: "generate, edit",
   licence: { name: "Apache License 2.0", terms: "free for commercial use", url: "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT", commercial: true },
-  speed: "about 2.5 minutes per 512x512 image at 10 steps, and about 6.5 for an edit with a 512x512 reference image, on a 16 GB M4 Mac at Q4_K; the default 20 steps take about twice as long",
   docsUrl: sdcppDocs("moss_image.md"),
   guideNotes: [
     "Strong at text in images, Chinese included, and at long prompts; the alternative to Qwen-Image-2.1 that is free for commercial use.",
     "stable-diffusion.cpp has no prompt enhancement for it: write the prompt in full.",
     "stable-diffusion.cpp applies skip-layer guidance on layer 22 itself.",
-    "On the 16 GB M4 Mac at Q4_K, a 512x512 image at 10 steps took 148 s: 12.5 s per step and 12 s to read the prompt. An edit with one 512x512 reference image at 10 steps took 385 s, 35 s per step, with memory nearly full. Chinese and English text came out exact at 10 steps.",
+    "Chinese and English text came out exact at 10 steps, half the default.",
   ],
   // sd-server's moss-image-sft, with reference images and the vision projector they need.
   recipe: {

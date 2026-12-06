@@ -255,9 +255,9 @@ describe("list_models: the Parameter Guides of local Models", () => {
     expect(JSON.stringify(guide)).not.toMatch(/lora/i);
   });
 
-  test("the FLUX 3 Klein guide carries what was measured on the 16 GB M4 Mac", async () => {
+  test("the FLUX 3 Klein guide advises a smaller draft without timings from one machine", async () => {
     const notes = (await localGuide("flux3-klein")).notes.join("\n");
-    expect(notes).toContain("16 GB M4");
+    expect(notes).not.toMatch(/M4|Speed| s per step|minutes/);
     expect(notes).toContain("512");
   });
 });

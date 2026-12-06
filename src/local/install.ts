@@ -326,7 +326,6 @@ async function install(command: Extract<LocalCommand, { action: "install" }>, de
 
   print(`${model.title} (${model.name}): ${model.does}.`);
   print(licenceLine(model));
-  print(`Speed: ${model.speed}.`);
   print(command.quant === undefined ? `Quantisation: ${quant}, for ${memory}. Others, with --quant: ${quants.filter((other) => other !== quant).join(", ")}.` : `Quantisation: ${quant}.`);
   if (!fits) print(`Warning: ${model.title} at ${quant} will likely not fit in ${memory}. ${alternative(catalog, model, platform, memoryGb)}`);
 

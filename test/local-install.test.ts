@@ -41,7 +41,7 @@ describe("local install", () => {
     expect(code, output).toBe(0);
     expect(output).toContain("Q4_K, for 16 GB unified memory");
     expect(output).toContain("FLUX Kommunity License");
-    expect(output).toContain("Speed: about 8 minutes per 1024x1024 image");
+    expect(output).not.toContain("Speed");
     await access(home("runtime", tag, "sd-server"), constants.X_OK);
     const files = {
       diffusion_model: "diffusion_models/flux3-image-klein-Q4_K.gguf",

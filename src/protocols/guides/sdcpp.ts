@@ -2,9 +2,9 @@ import { catalog, licenceLine, memoryLabel, platformLabel, type LocalModel, type
 import type { GuideParameter, ParameterGuide } from "../parameter-guide.ts";
 
 /**
- * Written from each local Model's sd-server recipe, stable-diffusion.cpp's docs and the model cards, and what was
- * measured on a 16 GB M4 Mac. The licence and the weights each quantisation downloads come from the catalog
- * `local install` uses, so the guide and the install never disagree.
+ * Written from each local Model's sd-server recipe, stable-diffusion.cpp's docs, the model cards and trial runs.
+ * The licence and the weights each quantisation downloads come from the catalog `local install` uses, so the guide
+ * and the install never disagree.
  */
 
 const checked = "2026-11-16";
@@ -84,7 +84,6 @@ function guideOf(model: LocalModel): ParameterGuide {
     checked,
     notes: [
       licenceLine(model),
-      `Speed: ${model.speed}.`,
       memoryNote(model),
       ...model.guideNotes,
     ],
