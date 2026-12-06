@@ -11,15 +11,15 @@ Requires Node.js 22 or later.
 Claude Code:
 
 ```bash
-claude mcp add litevision -- npx -y litevision
+claude mcp add litevision -- npx -y litevision@latest
 ```
 
-Any other MCP client: run `npx -y litevision` as a stdio server, for example:
+Any other MCP client: run `npx -y litevision@latest` as a stdio server, for example:
 
 ```json
 {
   "mcpServers": {
-    "litevision": { "command": "npx", "args": ["-y", "litevision"] }
+    "litevision": { "command": "npx", "args": ["-y", "litevision@latest"] }
   }
 }
 ```
