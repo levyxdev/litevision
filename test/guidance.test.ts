@@ -33,6 +33,16 @@ describe("the server instructions", () => {
     const instructions = harness.client.getInstructions()!;
     for (const name of ["open_settings", "list_models", "generate_comparison", "rate_job", "pick_result"]) expect(instructions).toContain(`\`${name}\``);
   });
+
+  test("name the server's version, and the Skill opens with the same one and how to update it (#79)", async () => {
+    harness = await startHarness();
+    const { version } = await import("../package.json");
+    expect(harness.client.getInstructions()!).toContain(`litevision ${version}`);
+    const body = (await readFile(join(skillDir, "SKILL.md"), "utf8")).split(/^---$/m)[2]!.trim();
+    const firstParagraph = body.split("\n\n").find((paragraph) => !paragraph.startsWith("#"))!;
+    expect(firstParagraph).toContain(`litevision ${version}`);
+    expect(firstParagraph).toContain("npx skills update litevision");
+  });
 });
 
 describe("the tool descriptions", () => {

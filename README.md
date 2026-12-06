@@ -32,7 +32,7 @@ The server tells your Agent the rules it must keep. How to get good results (wri
 npx skills add levyxdev/litevision
 ```
 
-Add `-g` to install it for your user instead of the current project, and `-a` to choose which Agents get it. The Skill changes only with a litevision release: run `npx skills update` after upgrading litevision. Without it, your Agent still keeps the rules, but writes prompts its own way.
+Add `-g` to install it for your user instead of the current project, and `-a` to choose which Agents get it. The Skill names the litevision version it is for; when the server is newer, your Agent updates it. Without it, your Agent still keeps the rules, but writes prompts its own way.
 
 ## Set up
 

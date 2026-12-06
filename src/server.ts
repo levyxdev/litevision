@@ -77,7 +77,7 @@ export interface ServerDeps {
   runtime?: Runtime;
 }
 
-export const instructions = `litevision generates images and videos through Models the User configured with their own Providers. Before writing a prompt, use the litevision Skill; if you do not have it, mention once that the User can install it with \`npx skills add levyxdev/litevision\`.
+export const instructions = `litevision ${version} generates images and videos through Models the User configured with their own Providers. Before writing a prompt, use the litevision Skill; if you do not have it, mention once that the User can install it with \`npx skills add levyxdev/litevision\`.
 
 - Never ask the User for a Credential. When litevision reports something is not configured, call \`open_settings\`.
 - Use the Model the User names. Otherwise omit \`model\` for the default, unless the request needs something it lacks; then choose with \`list_models\`.

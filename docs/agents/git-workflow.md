@@ -13,8 +13,8 @@ An urgent fix is an ordinary commit on `dev`, shipped as a patch release.
 
 `main` moves only after npm has the version, so the Skill and README on `main` never run ahead of the package.
 
-1. On `dev`: bump `version` in `package.json` and commit `Release X.Y.Z`.
+1. On `dev`: bump `version` in `package.json` and in the first line of `skills/litevision/SKILL.md`, and commit `Release X.Y.Z`.
 2. Ask the User to run `npm publish`; logging in is theirs too. It runs the typecheck, tests and build first. If it fails, fix on `dev` and ask again. Wait for the User to say it is published.
 3. `git switch main && git merge --ff-only dev && git tag vX.Y.Z && git push origin main dev vX.Y.Z`.
-4. `gh release create vX.Y.Z --title X.Y.Z --generate-notes`, adding `--notes "The Skill changed: run \`npx skills update\`."` when `git diff --quiet vPREV vX.Y.Z -- skills/` fails. Remove `on-dev` from the issues the release closed.
+4. `gh release create vX.Y.Z --title X.Y.Z --generate-notes`. Remove `on-dev` from the issues the release closed.
 5. `git switch dev`.
