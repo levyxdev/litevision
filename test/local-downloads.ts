@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { catalog, type Catalog, type PinnedFile } from "../src/local/catalog.ts";
@@ -25,6 +25,20 @@ async function zip(files: Record<string, string>): Promise<Buffer> {
 
 /** Runs the fake Runtime, logging next to itself. */
 const fakeRuntimeLauncher = `#!/bin/sh\nFAKE_RUNTIME_DIR="$(dirname "$0")" exec '${process.execPath}' '${join(import.meta.dir, "fake-runtime.ts")}' "$@"\n`;
+
+/**
+ * Installs the fake Runtime at `binary` as a hard link to one launcher written once per machine: macOS checks each new
+ * executable on its first run, which costs about 0.4 s, and a link to a file it has checked runs at once.
+ */
+export async function linkFakeRuntime(binary: string): Promise<void> {
+  const launcher = join(tmpdir(), `litevision-fake-runtime-${sha256(new TextEncoder().encode(fakeRuntimeLauncher)).slice(0, 12)}`);
+  if ((await readFile(launcher, "utf8").catch(() => undefined)) !== fakeRuntimeLauncher) {
+    const draft = `${launcher}.${process.pid}`;
+    await writeFile(draft, fakeRuntimeLauncher, { mode: 0o755 });
+    await rename(draft, launcher);
+  }
+  await link(launcher, binary);
+}
 
 /**
  * What each Runtime archive holds, laid out as in the release: the binary beside its library, and the CUDA runtime.

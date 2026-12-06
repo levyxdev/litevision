@@ -7,6 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { version } from "../package.json";
 import { catalog } from "../src/local/catalog.ts";
+import { runtimePlatform } from "../src/local/hardware.ts";
 import { installFakeRuntime } from "./harness.ts";
 
 let root: string;
@@ -52,12 +53,15 @@ test("the Runtime the server started stops when its client goes away", async () 
     defaultImageModel: "flux3",
   };
   await writeFile(join(dirs.home, "config.json"), JSON.stringify(config));
-  await installFakeRuntime(home, dirs, catalog);
+  await installFakeRuntime(dirs, catalog);
 
   const client = new Client({ name: "test", version: "0.0.0" });
   await client.connect(new StdioClientTransport({ command: "node", args: [bundle], env: { PATH: process.env.PATH ?? "", HOME: home } }));
-  const result = await client.callTool({ name: "generate_image", arguments: { prompt: "a red fox" } });
+  // Without waiting: the built CLI polls a Job every 3 s, and the Runtime is up before the Job is sent.
+  const result = await client.callTool({ name: "generate_image", arguments: { prompt: "a red fox", wait: false } });
   expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+  const log = join(dirs.home, "runtime", catalog.runtime[runtimePlatform()!].tag, "log.jsonl");
+  for (const deadline = Date.now() + 5_000; Date.now() < deadline && !(await readFile(log, "utf8").catch(() => "")).includes('"generate"'); ) await Bun.sleep(10);
   const { runtimePid: pid } = JSON.parse(await readFile(join(dirs.home, "runtime.json"), "utf8")) as { runtimePid: number };
   expect(() => process.kill(pid, 0)).not.toThrow();
 

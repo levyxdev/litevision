@@ -52,9 +52,9 @@ describe("idle shutdown", () => {
   });
 
   test("each accepted request postpones the shutdown", async () => {
-    const h = await start({ idleMs: 300 });
-    for (let i = 0; i < 6; i++) {
-      await sleep(100);
+    const h = await start({ idleMs: 150 });
+    for (let i = 0; i < 4; i++) {
+      await sleep(50);
       expect((await h.send("GET", "/api/providers")).status).toBe(200);
     }
     expect(await isClosed(h)).toBe(false);
@@ -62,11 +62,11 @@ describe("idle shutdown", () => {
   });
 
   test("rejected requests do not keep it alive", async () => {
-    const h = await start({ idleMs: 300 });
+    const h = await start({ idleMs: 150 });
     let shut = false;
     void h.server.closed.then(() => (shut = true));
     for (let i = 0; i < 6 && !shut; i++) {
-      await sleep(100);
+      await sleep(50);
       await h.send("GET", "/api/providers", { token: "wrong" }).catch(() => undefined);
     }
     expect(shut).toBe(true);

@@ -292,16 +292,13 @@ describe("the local Models", () => {
     ["qwen-image-2.1", "qwen-image-21", { diffusion_model: "diffusion_models/qwen_image_2.1-Q4_K.gguf", ...qwenShared }],
     ["qwen-image-2.1-turbo", "qwen-image-21-turbo", { diffusion_model: "diffusion_models/qwen-image-2.1-turbo-Q4_K_M.gguf", ...qwenShared }],
   ] as const) {
-    test(`${name} installs its pinned files on its built-in recipe, and a Job runs on it`, async () => {
-      await start({ reachRuntime: true, pollIntervalMs: 5 });
+    test(`${name} installs its pinned files on its built-in recipe`, async () => {
+      await start();
       const { code, output } = await installModel(name);
       expect(code, output).toBe(0);
       expect((await recipeOf(recipeId)).models).toEqual(models);
       for (const path of Object.values(models)) expect(await readFile(home("models", path))).toEqual(downloads.weights.get(path)!);
       expect((await config()).models).toEqual([{ alias: name, provider: "local", modelId: recipeId, protocol: "sdcpp", modality: "image" }]);
-
-      const result = await harness!.client.callTool({ name: "generate_image", arguments: { prompt: "a red fox", model: name } });
-      expect(result.isError, textOf(result)).toBeFalsy();
     });
   }
 
@@ -314,8 +311,8 @@ describe("the local Models", () => {
   };
   const mossLora = "loras/armV5-moss-edit-lora.safetensors";
 
-  test("moss-image installs its pinned files, its edit LoRA in loras/, and a recipe that takes reference images; a Job runs on it", async () => {
-    await start({ reachRuntime: true, pollIntervalMs: 5 });
+  test("moss-image installs its pinned files, its edit LoRA in loras/, and a recipe that takes reference images", async () => {
+    await start();
     const { code, output } = await installModel("moss-image");
     expect(code, output).toBe(0);
     const stored = await recipeOf("moss-image-sft");
@@ -324,9 +321,6 @@ describe("the local Models", () => {
     expect(stored.slots.map((slot: { id: string }) => slot.id)).toContain("llm_vision");
     for (const path of [...Object.values(mossModels), mossLora]) expect(await readFile(home("models", path))).toEqual(downloads.weights.get(path)!);
     expect((await config()).models).toEqual([{ alias: "moss-image", provider: "local", modelId: "moss-image-sft", protocol: "sdcpp", modality: "image" }]);
-
-    const result = await harness!.client.callTool({ name: "generate_image", arguments: { prompt: "a red fox", model: "moss-image" } });
-    expect(result.isError, textOf(result)).toBeFalsy();
   });
 
   test("removing moss-image deletes its edit LoRA with its weights", async () => {

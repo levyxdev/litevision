@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -10,6 +10,7 @@ import { runLocal } from "../src/local/install.ts";
 import type { Runtime } from "../src/local/runtime.ts";
 import { fieldKind, fieldSchema, itemSchema, type JsonSchema } from "../src/result.ts";
 import { createServer } from "../src/server.ts";
+import { linkFakeRuntime } from "./local-downloads.ts";
 import { makeTempDirs, recordedTransport, type Route, type Routes } from "./recorded-http.ts";
 
 export type { Route };
@@ -97,7 +98,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const { root, dirs } = shared === undefined ? await makeTempDirs(options) : { root: shared.root, dirs: shared.dirs };
   const cwd = join(root, shared === undefined ? "cwd" : `cwd-${crypto.randomUUID()}`);
   await mkdir(cwd, { recursive: true });
-  const runtime = shared?.runtime ?? (options.runtime ? await installFakeRuntime(root, dirs, options.catalog ?? catalog) : undefined);
+  const runtime = shared?.runtime ?? (options.runtime ? await installFakeRuntime(dirs, options.catalog ?? catalog) : undefined);
   const { http, requests } = recordedTransport(options.routes, (url) => (runtime !== undefined || options.reachRuntime === true) && url.hostname === "127.0.0.1");
   const openedUrls: string[] = [];
 
@@ -213,25 +214,21 @@ function recordedRuntime(url: string): Runtime {
 }
 
 /** Writes the fake Runtime's launcher where litevision finds the installed Runtime build for this platform. */
-export async function installFakeRuntime(root: string, dirs: Dirs, catalog: Catalog): Promise<FakeRuntime> {
+export async function installFakeRuntime(dirs: Dirs, catalog: Catalog): Promise<FakeRuntime> {
   const platform = runtimePlatform();
   if (platform === undefined) throw new Error("The fake Runtime needs a platform litevision has a Runtime build for.");
   const build = catalog.runtime[platform];
+  // The fake Runtime logs next to itself.
   const folder = join(dirs.home, "runtime", build.tag);
-  const logs = join(root, "fake-runtime");
   await mkdir(folder, { recursive: true });
-  await mkdir(logs, { recursive: true });
-  const binary = join(folder, build.binary);
-  const script = join(import.meta.dir, "fake-runtime.ts");
-  await writeFile(binary, `#!/bin/sh\nFAKE_RUNTIME_DIR='${logs}' exec '${process.execPath}' '${script}' "$@"\n`);
-  await chmod(binary, 0o755);
+  await linkFakeRuntime(join(folder, build.binary));
   return {
     async events() {
-      const text = await readFile(join(logs, "log.jsonl"), "utf8").catch(() => "");
+      const text = await readFile(join(folder, "log.jsonl"), "utf8").catch(() => "");
       return text.trim() === "" ? [] : text.trim().split("\n").map((line) => JSON.parse(line) as RuntimeEvent);
     },
     async setJobMs(ms) {
-      await writeFile(join(logs, "fake.json"), JSON.stringify({ jobMs: ms }));
+      await writeFile(join(folder, "fake.json"), JSON.stringify({ jobMs: ms }));
     },
   };
 }
