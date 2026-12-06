@@ -5,7 +5,7 @@ description: Writing prompts for litevision's generate_image, generate_video and
 
 # litevision
 
-Written for litevision 0.10.1. When the server instructions name a newer version, run `npx skills update litevision` with `-g` if this Skill is installed for the user or `-p` if in a project, then read this Skill again; when they name an older one, ask the User to upgrade litevision.
+Written for litevision 0.10.1. When the server instructions name a newer version, run `npx skills update litevision`, with `-p` if this Skill's folder is inside the project you are working in and `-g` otherwise, then read this Skill again; when they name an older one, ask the User to upgrade litevision.
 
 Drawn from the Model makers' own prompting guides (Sources, below).
 
@@ -37,7 +37,7 @@ Describe only what you have seen. Look at a result when the User asks (for one r
 
 ## Propose a Comparison
 
-Propose one when the request is ambiguous (two readings that would look clearly different: "a logo for Sol", sun or Spanish?) or when no Model clearly fits it, judging by the Parameter Guides, Model Notes and Ratings `list_models` shows. Say what each variant tries.
+Propose one when the request is ambiguous (two readings that would look clearly different: "a logo for Sol", sun or Spanish?) or when no Model clearly fits it, judging by the Parameter Guides, Model Notes and Ratings `list_models` shows (the User wrote these, or agreed to them). Say what each variant tries.
 
 Write the variants so the User's Pick says something:
 
