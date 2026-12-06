@@ -5,7 +5,7 @@ description: Writing prompts for litevision's generate_image, generate_video and
 
 # litevision
 
-Written for litevision 0.10.0. When the server instructions name a newer version, run `npx skills update litevision` with `-g` if this Skill is installed for the user or `-p` if in a project, then read this Skill again; when they name an older one, ask the User to upgrade litevision.
+Written for litevision 0.10.1. When the server instructions name a newer version, run `npx skills update litevision` with `-g` if this Skill is installed for the user or `-p` if in a project, then read this Skill again; when they name an older one, ask the User to upgrade litevision.
 
 Drawn from the Model makers' own prompting guides (Sources, below).
 
