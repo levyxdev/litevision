@@ -85,6 +85,7 @@ function guideOf(model: LocalModel): ParameterGuide {
     notes: [
       licenceLine(model),
       memoryNote(model),
+      `A draft at 512x512 to 768x768, or with fewer steps, is much faster${features.includes("ref_images") ? "; each reference image slows every step" : ""}.`,
       ...model.guideNotes,
     ],
     shapeFields: [{ width: "width", height: "height" }],

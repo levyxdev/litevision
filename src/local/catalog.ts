@@ -125,7 +125,6 @@ const flux3Klein: LocalModel = {
   },
   docsUrl: sdcppDocs("flux3.md"),
   guideNotes: [
-    "A draft at 512x512 to 768x768, or with fewer steps, is much faster; each reference image slows every step.",
     "Up to 10 reference images.",
   ],
   recipe: {
@@ -377,7 +376,6 @@ const mossImage: LocalModel = {
     "Strong at text in images, Chinese included, and at long prompts; the alternative to Qwen-Image-2.1 that is free for commercial use.",
     "stable-diffusion.cpp has no prompt enhancement for it: write the prompt in full.",
     "stable-diffusion.cpp applies skip-layer guidance on layer 22 itself.",
-    "Chinese and English text came out exact at 10 steps, half the default.",
   ],
   // sd-server's moss-image-sft, with reference images and the vision projector they need.
   recipe: {
