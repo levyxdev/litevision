@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fileTypeOf, mediaFactsOf } from "../src/media.ts";
-import { jpegOfSize, mp4Of, pngOfSize, tinyPng } from "./helpers.ts";
+import { jpegOfSize, mp4Of, pngOfSize, svgOfSize, tinyPng } from "./helpers.ts";
 
 /** A JPEG whose EXIF says to show it turned a quarter (orientation 6), as phones save portrait photos. */
 function rotatedJpegOfSize(width: number, height: number): Uint8Array {
@@ -49,6 +49,37 @@ describe("reading what a result file is", () => {
     expect(fileTypeOf(isoFile("avif"))).toEqual({ extension: "avif", mimeType: "image/avif" });
     expect(fileTypeOf(isoFile("heic"))).toEqual({ extension: "heic", mimeType: "image/heic" });
     expect(fileTypeOf(isoFile("isom"))).toEqual({ extension: "mp4", mimeType: "video/mp4" });
+  });
+
+  test("names an SVG by its root element, whatever comes before it", () => {
+    const svg = { extension: "svg", mimeType: "image/svg+xml" };
+    const doctype = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"';
+    for (const before of [
+      "",
+      "\uFEFF\n  ",
+      '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Made by hand: <svg> -->\n',
+      `${doctype}>\n`,
+      `${doctype} [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>\n`,
+    ]) {
+      expect(fileTypeOf(svgOfSize(640, 480, before))).toEqual(svg);
+      expect(mediaFactsOf(svgOfSize(640, 480, before))).toEqual({ width: 640, height: 480, format: "svg" });
+    }
+  });
+
+  test("does not take a page or a feed that holds an SVG for one", () => {
+    for (const before of ["<html><body>", "<!DOCTYPE html><html>", "<?xml version='1.0'?><feed>", "some text ", "<!-- never closed "]) {
+      expect(fileTypeOf(svgOfSize(10, 10, before))).toBeUndefined();
+    }
+    expect(fileTypeOf(Buffer.from("<svgfoo width='1' height='1'>"))).toBeUndefined();
+  });
+
+  test("an SVG's size is the pixels its root names; without them it has none", () => {
+    const root = (attributes: string) => mediaFactsOf(Buffer.from(`<svg ${attributes}></svg>`));
+    expect(root(`width='1254px' height="836.4"`)).toEqual({ width: 1254, height: 836, format: "svg" });
+    expect(root(`stroke-width="3" data-note="a > b" width="20" height="10"`)).toEqual({ width: 20, height: 10, format: "svg" });
+    for (const attributes of ['viewBox="0 0 24 24"', 'width="100%" height="100%"', 'width="10mm" height="10mm"', 'width="0" height="0"']) {
+      expect(root(attributes)).toBeUndefined();
+    }
   });
 
   test("says nothing about bytes it does not recognise or cannot finish reading", () => {

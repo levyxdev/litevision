@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startHarness, type Harness, type HarnessOptions, type Route } from "./harness.ts";
-import { readHistory, readHistoryLines, recorded, textOf, tinyPng } from "./helpers.ts";
+import { readHistory, readHistoryLines, recorded, svgOfSize, textOf, tinyPng } from "./helpers.ts";
 
 const apiKey = "sk-apimart-0000secret0000";
 const base = "https://api.apimart.ai/v1";
@@ -85,6 +85,18 @@ describe("apimart Protocol", () => {
     expect(await submit!.json()).toEqual({ model: "gpt-image-2", prompt: "a red fox", n: 1 });
     expect(polls(harness)).toHaveLength(3);
     expect(polls(harness)[0]!.headers.get("authorization")).toBe(`Bearer ${apiKey}`);
+  });
+
+  test("of a layered SVG and its PNG preview, saves the SVG", async () => {
+    harness = await startHarness(
+      apimartSetup({
+        [taskUrl()]: recorded("apimart/task-completed-svg.json"),
+        "GET https://upload.apimart.ai/f/image/poster.svg": () => new Response(new Uint8Array(svgOfSize(1024, 1024))),
+      }),
+    );
+    const output = (await generate(harness)).structuredContent as unknown as GenerateResult;
+    expect(output.files).toHaveLength(1);
+    expect(output.files[0]).toEndWith(".svg");
   });
 
   test("records the task id as soon as it is submitted, then the outcome and the cost", async () => {

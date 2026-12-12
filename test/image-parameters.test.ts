@@ -145,7 +145,7 @@ describe("references", () => {
     const result = await generate({ references: ["notes.txt"] });
 
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('Reference image "notes.txt" is not a PNG, JPEG, WebP or GIF image');
+    expect(textOf(result)).toContain('Reference image "notes.txt" is not an image litevision recognises');
     expect(harness.requests).toHaveLength(0);
   });
 });

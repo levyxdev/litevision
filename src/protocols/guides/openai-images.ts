@@ -1,6 +1,6 @@
-import { guideFor, type ParameterGuide } from "../parameter-guide.ts";
+import { guideFor, type GuideParameter, type ParameterGuide } from "../parameter-guide.ts";
 
-/** Written from OpenAI's images API reference, image generation guide and model pages, checked 2026-11-05. */
+/** Written from OpenAI's images API reference, image generation guide and model pages, checked 2026-11-05; GPT Image 2.6 on 2026-12-12. */
 
 const checked = "2026-11-05";
 
@@ -59,15 +59,40 @@ const gptImage25: ParameterGuide = {
   shapeFields: ["size"],
 };
 
+/** The fields GPT Image 2.6 adds for SVG and GIF output, which APIMart passes on under the same names. */
+export const gptImage26Formats: GuideParameter[] = [
+  {
+    name: "output_format",
+    values: "png, jpeg, webp, gif (animated), svg. An svg takes n 1 and no output_compression; its references must be PNG, JPEG or WebP.",
+    default: "png",
+    price: "svg: the image it is drawn from, set by size and quality, plus the tokens of svg.model. gif: not documented per image.",
+  },
+  {
+    name: "svg.model",
+    values:
+      "with output_format svg only: the OpenAI text model that writes the SVG. gpt-6-luna is the best value; gpt-6.2-sol draws finer detail, slower.",
+    default: "none: OpenAI refuses an svg without it where the project has SVG model selection on; where it is off, leave svg out",
+    price: "its own tokens: one SVG cost about $0.001–0.004 with gpt-6-luna and $0.01–0.09 with gpt-6.2-sol (measured 2026-12-12).",
+  },
+  { name: "svg.reasoning.effort", values: "none, minimal, low, medium, high, xhigh, max, as far as svg.model takes them.", default: "svg.model's own", price: "more reasoning tokens." },
+  { name: "frame_count", values: "with output_format gif only: 2–16.", default: "9", price: "not documented." },
+  { name: "frame_duration_ms", values: "with output_format gif only: 20–2000 per frame.", default: "200", price: "no effect." },
+];
+
 const gptImage26: ParameterGuide = {
   ...gptImage25,
   family: "GPT Image 2.6",
   parameters: [
-    ...gptImage25.parameters,
+    ...gptImage25.parameters.filter((parameter) => parameter.name !== "output_format"),
     { name: "complexity", values: "low, medium, high.", default: "high", price: "no separate fee." },
+    ...gptImage26Formats,
   ],
+  checked: "2026-12-12",
   sources: [...sources, "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst"],
-  notes: ["The size rule above is GPT Image 2.5's: OpenAI does not say outright that 2.6 still images take arbitrary sizes."],
+  notes: [
+    "The size rule above is GPT Image 2.5's: OpenAI does not say outright that 2.6 still images take arbitrary sizes.",
+    "Lettering in an SVG is live text in whatever font the viewer has, so it can run wide or off the edge: look at the result.",
+  ],
 };
 
 const gptImage2: ParameterGuide = {

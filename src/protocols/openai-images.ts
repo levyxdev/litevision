@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPlainObject } from "../config-store.ts";
 import type { HttpTransport } from "../http.ts";
 import { openaiImagesGuide } from "./guides/openai-images.ts";
 import { httpProviderError, providerError } from "./errors.ts";
@@ -48,10 +49,16 @@ function buildRequest(request: ImageRequest, target: ModelTarget): { url: string
   // dall-e-2 takes a single `image`; the gpt-image Models take an array as `image[]`.
   const imageField = target.modelId.startsWith("dall-e-2") ? "image" : "image[]";
   const { body, contentType } = multipartBody(
-    Object.entries(fields).map(([name, value]) => [name, typeof value === "string" ? value : JSON.stringify(value)]),
+    Object.entries(fields).flatMap(([name, value]) => formFields(name, value)),
     request.references.map((reference) => ({ name: imageField, ...reference })),
   );
   return { url: `${baseUrl}/images/edits`, init: { method: "POST", headers: { ...headers, "content-type": contentType }, body } };
+}
+
+/** One request field as multipart fields: OpenAI takes an object key by key, e.g. `svg[model]`, and refuses it as JSON text. */
+function formFields(name: string, value: unknown): Array<[string, string]> {
+  if (isPlainObject(value)) return Object.entries(value).flatMap(([key, inner]) => formFields(`${name}[${key}]`, inner));
+  return [[name, typeof value === "string" ? value : JSON.stringify(value)]];
 }
 
 /** OpenAI's images API: synchronous, results as base64 or links. */

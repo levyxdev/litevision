@@ -1,0 +1,8 @@
+{
+  "error": {
+    "message": "Invalid file 'image[0]': unsupported mimetype ('image/svg+xml'). Supported file formats are 'image/jpeg', 'image/png', and 'image/webp'.",
+    "type": "invalid_request_error",
+    "param": "image[0]",
+    "code": "unsupported_file_mimetype"
+  }
+}

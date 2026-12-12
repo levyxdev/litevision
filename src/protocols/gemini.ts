@@ -18,6 +18,7 @@ import { sendToProvider } from "./send.ts";
 const contentSchema = z.object({
   type: z.string(),
   text: z.string().optional(),
+  mime_type: z.string().optional(),
   data: z.string().optional(),
   uri: z.string().optional(),
 });
@@ -109,8 +110,10 @@ async function sendInteraction(request: ImageRequest, target: ModelTarget, http:
   const interaction = parsed.data;
   // Only `model_output` steps hold results: interim "thought" images live in `thought` steps and are skipped.
   const content = (interaction.steps ?? []).filter((step) => step.type === "model_output").flatMap((step) => step.content ?? []);
-  // Like the SDK's `output_image`, keep the last image: one request is one image.
-  const image = content.filter((block) => block.type === "image" && (block.data !== undefined || block.uri !== undefined)).at(-1);
+  const images = content.filter((block) => block.type === "image" && (block.data !== undefined || block.uri !== undefined));
+  // Like the SDK's `output_image`, keep the last image: one request is one image. The `svg_layering` task answers with
+  // an SVG and then a flattened PNG preview of it; the SVG is what was asked for.
+  const image = images.find((block) => block.mime_type === "image/svg+xml") ?? images.at(-1);
   if (image !== undefined) {
     return [image.data !== undefined ? { bytes: Buffer.from(image.data, "base64") } : { url: image.uri! }];
   }

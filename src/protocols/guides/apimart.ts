@@ -1,4 +1,5 @@
 import { guideFor, type GuideParameter, type ParameterGuide } from "../parameter-guide.ts";
+import { gptImage26Formats } from "./openai-images.ts";
 
 /**
  * Written from APIMart's per-model docs pages, checked 2026-11-05. APIMart's own schema endpoint, when it answers, wins
@@ -29,7 +30,7 @@ const exactPixels = "or exact WIDTHxHEIGHT under OpenAI's rule (multiples of 16,
 const gptTiers = "1k, 2k, 4k (16:9 is 1536x864, 2048x1152 or 3840x2160).";
 
 const gptImage25: ParameterGuide = {
-  family: "GPT Image 2.5 / 2.6 on APIMart",
+  family: "GPT Image 2.5 on APIMart",
   parameters: [
     { name: "size", values: `auto, ${fifteenRatios}, ${exactPixels}.`, default: "auto", price: "set by resolution." },
     { name: "resolution", values: `${gptTiers} Ignored for exact pixels.`, default: "1k", price: "billed by output tokens, which grow with the tier and the quality." },
@@ -39,12 +40,22 @@ const gptImage25: ParameterGuide = {
     references("up to 16 public links"),
     count("1–4"),
   ],
-  sources: [page("gpt-image-2.5/generation"), page("gpt-image-2.6/generation"), pricing],
+  sources: [page("gpt-image-2.5/generation"), pricing],
   checked,
-  notes: ["GPT Image 2.6 adds complexity, markup_url, GIF and SVG output.", pricingNote],
+  notes: [pricingNote],
   shapeFields: ["size"],
   // Only 16:9's sizes are documented, as in the resolution values above.
   tierSizes: { "1k": { "16:9": "1536x864" }, "2k": { "16:9": "2048x1152" }, "4k": { "16:9": "3840x2160" } },
+};
+
+const gptImage26: ParameterGuide = {
+  ...gptImage25,
+  family: "GPT Image 2.6 on APIMart",
+  parameters: [...gptImage25.parameters, ...gptImage26Formats],
+  sources: [page("gpt-image-2.6/generation"), pricing],
+  checked: "2026-12-12",
+  notes: ["Also takes complexity and markup_url.", "svg.model is always required for an SVG, and accounts with fixed per-image pricing cannot make one.", pricingNote],
+  formatField: "output_format",
 };
 
 const gptImage2: ParameterGuide = {
@@ -184,7 +195,8 @@ const flux3: ParameterGuide = {
 
 const entries: Array<{ matches: RegExp; guide: ParameterGuide }> = [
   { matches: /^gpt-image-2\.[56]-ext$/, guide: gptImageExt },
-  { matches: /^gpt-image-2\.[56]-(flare|sunburst)$/, guide: gptImage25 },
+  { matches: /^gpt-image-2\.5-(flare|sunburst)$/, guide: gptImage25 },
+  { matches: /^gpt-image-2\.6-(flare|sunburst)$/, guide: gptImage26 },
   { matches: /^gpt-image-2(-ext|-official)?$/, guide: gptImage2 },
   { matches: /^gpt-image-1(\.5)?(-official)?$/, guide: gptImage1 },
   {

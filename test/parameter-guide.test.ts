@@ -48,6 +48,22 @@ describe("list_models: the Parameter Guide (ADR 0010)", () => {
     expect(quality.price).not.toBe("");
   });
 
+  test("with `model`, GPT Image 2.6 and Nano Banana 3 show how to ask for an SVG", async () => {
+    const models = [
+      { alias: "flare", provider: "openai", modelId: "gpt-image-2.6-flare", protocol: "openai-images" },
+      { alias: "banana", provider: "google", modelId: "gemini-nano-banana-3", protocol: "gemini" },
+    ];
+    const valuesOf = async (alias: string, name: string) => {
+      const { model } = await describe1(models, alias);
+      await harness!.close();
+      return model.parameter_guide!.parameters.find((parameter) => parameter.name === name)!.values;
+    };
+    expect(await valuesOf("flare", "output_format")).toContain("svg");
+    expect(await valuesOf("flare", "svg.model")).toContain("gpt-6-luna");
+    expect(await valuesOf("banana", "generation_config.image_config.task")).toContain("svg_layering");
+    expect(await valuesOf("banana", "response_format.image_size")).toContain("8K");
+  });
+
   test("with `model`, a Gemini image Model shows `response_format.image_size` with its tiers and `response_format.aspect_ratio` with its ratios", async () => {
     const { model } = await describe1(
       [{ alias: "banana", provider: "google", modelId: "gemini-3-pro-image", protocol: "gemini" }],

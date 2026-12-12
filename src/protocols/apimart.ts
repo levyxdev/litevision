@@ -44,7 +44,15 @@ const taskSchema = z.object({
     cost: z.number().optional(),
     result: z
       .object({
-        images: z.array(z.object({ url: z.union([z.array(z.string()), z.string()]) })).optional(),
+        images: z
+          .array(
+            z.object({
+              url: z.union([z.array(z.string()), z.string()]),
+              /** On a layered SVG only, whose `url` also links a flattened PNG preview of it. */
+              svg_url: z.string().optional(),
+            }),
+          )
+          .optional(),
       })
       .nullish(),
     error: errorSchema.shape.error.nullish(),
@@ -151,7 +159,7 @@ async function pollTask(taskId: string, target: ModelTarget, http: HttpTransport
     const task = parsed.data.data;
     if (task.status === "completed") {
       const images = (task.result?.images ?? [])
-        .flatMap((image) => (Array.isArray(image.url) ? image.url : [image.url]))
+        .flatMap((image) => image.svg_url ?? image.url)
         .map((url): GeneratedImage => ({ url }));
       if (images.length === 0) throw providerError("other", target.providerId, `task ${taskId} completed without images.`);
       return { images, ...(task.cost === undefined ? {} : { cost: task.cost }) };

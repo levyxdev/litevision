@@ -1,0 +1,34 @@
+{
+  "created": 1797013351,
+  "background": "transparent",
+  "data": [
+    {
+      "b64_json": "PHN2ZyB2aWV3Qm94PSIwIDAgMTAyNCAxMDI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPgogIDxjaXJjbGUgY3g9IjUxMiIgY3k9IjUxMiIgcj0iMzAwIiBmaWxsPSIjZTQwMDJiIi8+Cjwvc3ZnPg=="
+    }
+  ],
+  "model": "gpt-image-2.6-flare",
+  "output_format": "svg",
+  "quality": "low",
+  "safety_identifier": null,
+  "size": "1024x1024",
+  "svg_usage": {
+    "input_tokens": 1594,
+    "model": "gpt-5.4-mini-2026-03-17",
+    "output_tokens": 1074,
+    "reasoning_tokens": 73,
+    "total_tokens": 2668
+  },
+  "usage": {
+    "input_tokens": 85,
+    "input_tokens_details": {
+      "image_tokens": 0,
+      "text_tokens": 85
+    },
+    "output_tokens": 824,
+    "output_tokens_details": {
+      "image_tokens": 824,
+      "text_tokens": 0
+    },
+    "total_tokens": 909
+  }
+}

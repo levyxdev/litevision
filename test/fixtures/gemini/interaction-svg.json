@@ -1,0 +1,66 @@
+{
+  "id": "v1_ChdTdmdJbnRlcmFjdGlvbjAwMDE",
+  "status": "completed",
+  "usage": {
+    "total_tokens": 2159,
+    "total_input_tokens": 19,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 19
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_output_tokens": 1418,
+    "output_tokens_by_modality": [
+      {
+        "modality": "image",
+        "tokens": 1120
+      }
+    ],
+    "total_tool_use_tokens": 0,
+    "total_thought_tokens": 722,
+    "initial_input_tokens": 19
+  },
+  "created": "2026-12-11T18:21:32Z",
+  "updated": "2026-12-11T18:21:32Z",
+  "service_tier": "standard",
+  "steps": [
+    {
+      "id": "call_1",
+      "signature": "c2lnbmF0dXJl",
+      "type": "processing_call"
+    },
+    {
+      "call_id": "call_1",
+      "signature": "c2lnbmF0dXJl",
+      "type": "processing_result"
+    },
+    {
+      "content": [
+        {
+          "data": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCI+CiAgPGNpcmNsZSBjeD0iNTEyIiBjeT0iNTEyIiByPSIzMDAiIGZpbGw9IiNlNDAwMmIiLz4KPC9zdmc+",
+          "mime_type": "image/svg+xml",
+          "type": "image"
+        }
+      ],
+      "type": "model_output"
+    },
+    {
+      "signature": "c2lnbmF0dXJl",
+      "type": "thought"
+    },
+    {
+      "content": [
+        {
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "mime_type": "image/png",
+          "type": "image"
+        }
+      ],
+      "type": "model_output"
+    }
+  ],
+  "object": "interaction",
+  "model": "gemini-nano-banana-3"
+}

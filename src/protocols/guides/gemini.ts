@@ -1,7 +1,7 @@
 import { guideFor, type ParameterGuide } from "../parameter-guide.ts";
-import { googleTierSizes } from "./google-sizes.ts";
+import { googleTierSizes, nanoBanana3TierSizes } from "./google-sizes.ts";
 
-/** Written from Google's image generation guide, Interactions API reference, model pages and pricing, checked 2026-11-05. */
+/** Written from Google's image generation guide, Interactions API reference, model pages and pricing, checked 2026-11-05; Nano Banana 3 on 2026-12-12. */
 
 const checked = "2026-11-05";
 
@@ -31,6 +31,32 @@ const imageSize = (values: string, price: string) => ({
 });
 
 const shape = ["response_format.aspect_ratio"];
+
+const nanoBanana3: ParameterGuide = {
+  family: "Nano Banana 3 (gemini-nano-banana-3)",
+  parameters: [
+    ratio(fourteenRatios),
+    imageSize("1K, 2K, 4K, 8K (16:9: 1344x756, 2720x1530, 5440x3060, 10880x6120). An SVG takes 1K or 2K.", "about $0.034 at 1K, $0.050 at 2K, $0.113 at 4K, $0.340 at 8K ($30 per 1M image tokens)."),
+    { ...mimeType, values: "image/png, image/jpeg. Leave it out for an SVG.", default: "image/png when the background is transparent, else image/jpeg" },
+    { name: "response_format.background", values: "auto, transparent, opaque (transparent not with image/jpeg).", default: "auto", price: "no effect." },
+    { name: "generation_config.thinking_level", values: "minimal, medium, high.", default: "medium", price: "thinking bills as text output, $7.50 per 1M tokens." },
+    {
+      name: "generation_config.image_config.task",
+      values:
+        "svg_layering: makes an SVG with editable text and layers, from the prompt or a PNG, JPEG or WebP reference; its detailed parts are pictures embedded in the SVG, not paths. upscale: enlarges the references to image_size, 2K, 4K or 8K.",
+      default: "none: an ordinary image",
+      price: "svg_layering: each picture embedded in the SVG bills as an image, its text and markup as text output.",
+    },
+  ],
+  sources: [...sources, "https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3", "https://docs.cloud.google.com/gemini/platform/models/capabilities/svg-layering"],
+  checked: "2026-12-12",
+  notes: [
+    "Up to 14 reference images. An SVG reference works for an ordinary image, though Google's docs do not list it (tried 2026-12-11).",
+    "litevision keeps one image per request: of an SVG and its flattened PNG preview, the SVG.",
+  ],
+  shapeFields: shape,
+  tierSizes: nanoBanana3TierSizes,
+};
 
 const nanoBanana21: ParameterGuide = {
   family: "Nano Banana 2.1 (gemini-nano-banana-2.1)",
@@ -100,6 +126,7 @@ const flash25: ParameterGuide = {
 };
 
 const entries = [
+  { matches: /gemini-nano-banana-3(?![.\d])/, guide: nanoBanana3 },
   { matches: /gemini-nano-banana-2\.1/, guide: nanoBanana21 },
   { matches: /gemini-3\.1-flash-lite-image/, guide: flashLite31 },
   { matches: /gemini-3\.1-flash-image/, guide: flash31 },

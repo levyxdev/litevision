@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readHistoryLines, tinyPng } from "./helpers.ts";
+import { readHistoryLines, svgOfSize, tinyPng } from "./helpers.ts";
 import { startSettingsHarness, type SettingsHarness } from "./settings-harness.ts";
 
 let harness: SettingsHarness | undefined;
@@ -189,6 +189,15 @@ describe("thumbnails", () => {
     expect(response.headers["content-type"]).toBe("image/png");
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
     expect(response.bytes).toEqual(tinyPng);
+  });
+
+  test("of an SVG are served as one, under a policy that runs no script in it", async () => {
+    const { h, foxFiles } = await start();
+    await writeFile(foxFiles[1]!, svgOfSize(64, 64));
+    const response = await h.send("GET", "/api/jobs/fox/files/1");
+    expect(response.headers["content-type"]).toBe("image/svg+xml");
+    expect(response.headers["content-security-policy"]).toContain("sandbox");
+    expect(response.headers["content-security-policy"]).toContain("default-src 'none'");
   });
 
   test("are refused without the token, with a wrong Host or from a foreign Origin", async () => {

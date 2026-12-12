@@ -1,4 +1,5 @@
 import { imageTypeOf, type ImageType } from "./images.ts";
+import { svgSize } from "./svg.ts";
 
 /**
  * What a saved result file turned out to be, read from its own bytes, so litevision can tell the Agent what it got
@@ -10,7 +11,7 @@ export interface MediaFacts {
   width: number;
   height: number;
   /**
-   * The file format its header names: png, jpeg, webp, gif, mp4 or mov. Absent on files saved before litevision
+   * The file format its header names: png, jpeg, webp, gif, svg, mp4 or mov. Absent on files saved before litevision
    * recorded it.
    */
   format?: string;
@@ -18,22 +19,18 @@ export interface MediaFacts {
   seconds?: number;
 }
 
-/** Recognises an image or a video by its leading bytes; undefined when it is neither. */
+/** Recognises an image or a video by its content; undefined when it is neither. */
 export function fileTypeOf(bytes: Uint8Array): ImageType | undefined {
   const image = imageTypeOf(bytes);
   if (image !== undefined) return image;
   if (ascii(bytes, 4, 8) === "ftyp") {
-    // AVIF and HEIC images use the same container as MP4; its brand tells them apart.
-    const brand = ascii(bytes, 8, 12);
-    if (brand === "avif" || brand === "avis") return { extension: "avif", mimeType: "image/avif" };
-    if (["heic", "heix", "heim", "heis", "mif1", "msf1"].includes(brand)) return { extension: "heic", mimeType: "image/heic" };
-    return brand.startsWith("qt") ? { extension: "mov", mimeType: "video/quicktime" } : { extension: "mp4", mimeType: "video/mp4" };
+    return ascii(bytes, 8, 12).startsWith("qt") ? { extension: "mov", mimeType: "video/quicktime" } : { extension: "mp4", mimeType: "video/mp4" };
   }
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return { extension: "webm", mimeType: "video/webm" };
   return undefined;
 }
 
-/** The pixel size and format, and for a video its length, of a PNG, JPEG, WebP, GIF or MP4 file; undefined when it cannot be read. */
+/** The pixel size and format, and for a video its length, of a PNG, JPEG, WebP, GIF, SVG or MP4 file; undefined when it cannot be read. */
 export function mediaFactsOf(bytes: Uint8Array): MediaFacts | undefined {
   const extension = fileTypeOf(bytes)?.extension;
   const facts = sizeOf(bytes, extension);
@@ -53,6 +50,8 @@ function sizeOf(bytes: Uint8Array, extension: string | undefined): MediaFacts | 
         return jpegSize(bytes, view);
       case "webp":
         return webpSize(bytes, view);
+      case "svg":
+        return svgSize(bytes);
       case "mp4":
       case "mov":
         return mp4Facts(bytes, view);

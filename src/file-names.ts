@@ -5,7 +5,7 @@ import { extname, join } from "node:path";
 const illegal = /[<>:"/\\|?*\u0000-\u001f\u007f]/g;
 
 /** An image or video extension the Agent may have written into `name`; the saved file gets its own. */
-const mediaExtension = /\.(png|jpe?g|webp|gif|avif|heic|mp4|mov|webm)$/i;
+const mediaExtension = /\.(png|jpe?g|webp|gif|avif|heic|svg|mp4|mov|webm)$/i;
 
 /** Names Windows keeps for devices, with or without an extension after them. */
 const windowsDevice = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i;

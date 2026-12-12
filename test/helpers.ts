@@ -68,6 +68,11 @@ export function jpegOfSize(width: number, height: number): Buffer {
   return Buffer.from([0xff, 0xd8, ...app0, ...sof0]);
 }
 
+/** An SVG whose root gives the size in pixels, with what may come before the root. */
+export function svgOfSize(width: number, height: number, before = ""): Buffer {
+  return Buffer.from(`${before}<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><circle r="9"/></svg>`);
+}
+
 /** The boxes of an MP4 that say how large and how long it is, and nothing else. */
 export function mp4Of(width: number, height: number, seconds: number): Buffer {
   const box = (type: string, body: Buffer) => {

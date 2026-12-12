@@ -204,8 +204,8 @@ function readResolution(field: string | undefined, body: Record<string, unknown>
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
-/** The image formats litevision reads from a file's header, by the names and media types a request may give them. */
-const readableFormats: Record<string, string> = { png: "png", jpeg: "jpeg", jpg: "jpeg", webp: "webp", gif: "gif" };
+/** The image formats litevision reads from a file itself, by the names and media types a request may give them. */
+const readableFormats: Record<string, string> = { png: "png", jpeg: "jpeg", jpg: "jpeg", webp: "webp", gif: "gif", svg: "svg", "svg+xml": "svg" };
 
 /** The file format a request asks for, e.g. `png` for `PNG` or `image/png`; null when unset or not one litevision can read. */
 function readFormat(field: string | undefined, body: Record<string, unknown>): string | null {

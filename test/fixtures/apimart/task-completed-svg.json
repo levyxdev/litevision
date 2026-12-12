@@ -1,0 +1,27 @@
+{
+  "code": 200,
+  "data": {
+    "id": "task_01KPQ7J7DWB7QZ3WCEK3YVPBRA",
+    "status": "completed",
+    "cost": 0.15,
+    "credits_cost": 1.5,
+    "progress": 100,
+    "result": {
+      "images": [
+        {
+          "url": [
+            "https://upload.apimart.ai/f/image/poster.svg",
+            "https://upload.apimart.ai/f/image/poster.png"
+          ],
+          "svg_url": "https://upload.apimart.ai/f/image/poster.svg",
+          "preview_url": "https://upload.apimart.ai/f/image/poster.png",
+          "expires_at": 1793455519
+        }
+      ]
+    },
+    "created": 1793369100,
+    "completed": 1793369119,
+    "estimated_time": 60,
+    "actual_time": 19
+  }
+}

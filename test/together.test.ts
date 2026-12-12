@@ -321,10 +321,10 @@ describe("Option Status (ADR 0011)", () => {
 
   test("a format litevision cannot read from a file's header is not checked", async () => {
     harness = await startHarness(flashSetup(imageOfSize(1792, 2400)));
-    const job = ok(await generate({ model: "nb2", provider_options: { output_format: "svg" } }));
+    const job = ok(await generate({ model: "nb2", provider_options: { output_format: "avif" } }));
     expect(job.unchecked).toEqual(["shape", "size", "format"]);
     expect(job.mismatch).toBeUndefined();
-    expect((await statusesOf()).accepted).toEqual([{ options: { output_format: "svg" }, job_id: job.job_id, date }]);
+    expect((await statusesOf()).accepted).toEqual([{ options: { output_format: "avif" }, job_id: job.job_id, date }]);
   });
 
   test("a later matching Job turns an Ignored or Rejected group Honoured, and a later mismatch or rejection turns it back", async () => {
