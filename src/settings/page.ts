@@ -119,6 +119,13 @@ export function renderPage(nonce: string): string {
     font-size: 11px; color: var(--muted); border-style: dashed; }
   .result-thumb { margin: 0; display: grid; gap: 4px; width: min-content; }
   .result-thumb figcaption { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .params { font-size: 13px; }
+  .params > summary { cursor: pointer; color: var(--muted); width: max-content; }
+  .params > summary:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); border-radius: 4px; }
+  .params dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 8px 0 0; }
+  .params dt { color: var(--muted); }
+  .params dd { margin: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+  .params .option-source { color: var(--muted); }
   .actions.rate { display: grid; gap: 10px; }
   .inline > select.rate-target { flex: 0 0 auto; }
   .rating { font-size: 13px; }
@@ -817,6 +824,72 @@ function ratingRow(job) {
   return [el("div", { className: "actions rate" }, current, el("div", { className: "inline" }, ...controls, rateAs("good", "Good"), rateAs("bad", "Bad")))];
 }
 
+/** An option value as the User would type it: a string as is, anything else as JSON. */
+function optionValue(value) {
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+function requestText(requested) {
+  return [requested.shape, requested.resolution, requested.size, requested.format, requested.seconds === undefined ? undefined : requested.seconds + " s"]
+    // A shape given as exact dimensions is also the pixel size: say it once.
+    .filter((part, index, parts) => part !== undefined && parts.indexOf(part) === index).join(" · ");
+}
+
+function chosenText(chosen) {
+  return [chosen.size, chosen.resolution, chosen.seconds === undefined ? undefined : chosen.seconds + " s"]
+    .filter((part) => part !== undefined).join(" · ");
+}
+
+function observedText(observed) {
+  return [observed.width + "x" + observed.height, observed.format, observed.seconds === undefined ? undefined : observed.seconds + " s"]
+    .filter((part) => part !== undefined).join(" · ");
+}
+
+function optionLine(option) {
+  const source = option.standing ? "Standing Option"
+    : "overrides" in option ? "overrides the Standing Option " + optionValue(option.overrides)
+    : "";
+  return el("span", {}, option.key + ": " + optionValue(option.value), ...(source ? [el("span", { className: "option-source", textContent: " · " + source })] : []));
+}
+
+function referenceThumbnail(reference) {
+  const media = thumbnail({ modality: "image" }, reference);
+  const label = reference.frame === "first" ? "First frame" : reference.frame === "last" ? "Last frame" : "";
+  const from = reference.sourceJob ? sourceJobLink(reference.sourceJob) : null;
+  if (!label && !from) return media;
+  return el("figure", { className: "result-thumb" }, media, el("figcaption", {}, label, ...(label && from ? [" · "] : []), ...(from ? [from] : [])));
+}
+
+/**
+ * A link to the earlier Job whose result a Reference is. That Job may not be on the page (not loaded yet, filtered out
+ * or deleted): then the link says so instead of going nowhere.
+ */
+function sourceJobLink(sourceJob) {
+  const link = el("a", { href: "#job-" + sourceJob.jobId, textContent: "From result " + sourceJob.result + " of an earlier Job", title: sourceJob.jobId });
+  link.onclick = (event) => {
+    if (document.getElementById("job-" + sourceJob.jobId)) return;
+    event.preventDefault();
+    showStatus("That Job is not shown here: load more Jobs, clear the filters, or it was deleted.", false);
+  };
+  return link;
+}
+
+/** How the Job was made, collapsed until the User opens it. */
+function parametersSection(job) {
+  const parameters = job.parameters;
+  const rows = [];
+  const row = (term, ...content) => rows.push(el("dt", { textContent: term }), el("dd", {}, ...content));
+  if (parameters.requested) row("Requested", requestText(parameters.requested));
+  if (parameters.chosen) row("litevision chose", chosenText(parameters.chosen));
+  const observed = job.files.map((file, index) => file.observed && (job.files.length > 1 ? "Result " + (index + 1) + ": " : "") + observedText(file.observed)).filter(Boolean);
+  if (observed.length > 0) row("Got", ...observed.map((text) => el("span", { textContent: text })));
+  if (parameters.options.length > 0) row("Options", ...parameters.options.map(optionLine));
+  if (parameters.references.length > 0) row("References", el("div", { className: "thumbs" }, ...parameters.references.map(referenceThumbnail)));
+  if (parameters.cost !== undefined) row("Cost", String(parameters.cost) + " (in the Provider's own unit)");
+  if (rows.length === 0) return [];
+  return [el("details", { className: "params" }, el("summary", { textContent: "Parameters" }), el("dl", {}, ...rows))];
+}
+
 function jobCard(job) {
   const when = new Date(job.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   const outcome = job.outcome === "completed"
@@ -826,7 +899,7 @@ function jobCard(job) {
   if (job.error) details.push(el("p", { className: "result failure", textContent: job.error }));
   if (job.shortfall) details.push(el("p", { className: "result unsupported", textContent: job.shortfall }));
   if (job.mismatch) details.push(el("p", { className: "result unsupported", textContent: job.mismatch }));
-  return el("div", { className: "card" },
+  return el("div", { className: "card", id: "job-" + job.id },
     el("div", {},
       el("div", { className: "card-head" }, selectBox(job), el("h3", { textContent: job.model }),
         ...(isPicked(job) ? [el("span", { className: "chip accent", textContent: "Picked" })] : []),
@@ -837,6 +910,7 @@ function jobCard(job) {
     el("p", { className: "prompt", textContent: job.prompt }),
     ...(job.files.length === 0 ? [] : [el("div", { className: "thumbs" }, ...job.files.map((file, index) => resultThumbnail(job, file, index)))]),
     ...details,
+    ...parametersSection(job),
     ...ratingRow(job),
     ...pickRow(job),
   );

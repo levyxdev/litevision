@@ -10,7 +10,7 @@ import { localProviderId } from "../local/provider.ts";
 import { refreshModelInfo, refreshProviderModelInfo, type ModelInfoDeps } from "../model-info.ts";
 import { supportedProtocols } from "../protocols/index.ts";
 import { fetchModelIds, testConnection } from "./connection.ts";
-import { jobFilterInput, jobHistoryPage, jobHistoryQuery, jobImage, pickFromPage, pickInput, rateJobFromPage, rateJobInput } from "./job-history.ts";
+import { jobFilterInput, jobHistoryPage, jobHistoryQuery, jobImage, jobReference, pickFromPage, pickInput, rateJobFromPage, rateJobInput, type ServedFile } from "./job-history.ts";
 import {
   addModel,
   addModelInput,
@@ -51,7 +51,7 @@ export interface RouteContext {
 }
 
 /** `undefined` answers 204 No Content; `image` answers with the image's own bytes rather than JSON. */
-export type RouteResult = { status?: number; body: unknown } | { image: { bytes: Uint8Array; contentType: string } } | undefined;
+export type RouteResult = { status?: number; body: unknown } | { image: ServedFile } | undefined;
 
 interface Route {
   method: string;
@@ -225,6 +225,12 @@ const routes: Route[] = [
     method: "GET",
     path: "/api/jobs/:id/files/:index",
     handler: async ({ dirs, params }) => ({ image: await jobImage(dirs, params.id!, params.index!) }),
+  },
+  {
+    // Served like a result, with the token in the URL.
+    method: "GET",
+    path: "/api/jobs/:id/references/:index",
+    handler: async ({ dirs, params }) => ({ image: await jobReference(dirs, params.id!, params.index!) }),
   },
 ];
 

@@ -31,6 +31,12 @@ function jobRecord(id: string, createdAt: string, overrides: Record<string, unkn
   };
 }
 
+/** Writes the Job history the settings server reads, one record per line. */
+async function writeHistory(h: SettingsHarness, lines: Array<Record<string, unknown>>): Promise<void> {
+  await mkdir(h.dirs.home, { recursive: true });
+  await writeFile(join(h.dirs.home, "jobs.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+}
+
 /** Starts the settings server over a Job history: `fox` completed with two images, then `owl` failed, then `cat` running. */
 async function start(): Promise<{ h: SettingsHarness; foxFiles: string[] }> {
   const h = (harness = await startSettingsHarness({ now: () => ratedAt }));
@@ -47,8 +53,7 @@ async function start(): Promise<{ h: SettingsHarness; foxFiles: string[] }> {
     jobRecord("cat", "2026-10-30T11:00:00.000Z", { outcome: "running", durationMs: 500 }),
     { type: "rating", jobId: "fox", verdict: "bad", reason: "the tail is missing", ratedAt: "2026-10-30T09:10:00.000Z" },
   ];
-  await mkdir(h.dirs.home, { recursive: true });
-  await writeFile(join(h.dirs.home, "jobs.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+  await writeHistory(h, lines);
   return { h, foxFiles };
 }
 
@@ -76,6 +81,7 @@ describe("Job history", () => {
       ],
       // The later Rating supersedes the earlier one.
       rating: { verdict: "bad", reason: "the tail is missing", ratedAt: "2026-10-30T09:10:00.000Z" },
+      parameters: { requested: { shape: "1:1" }, chosen: { size: "1024x1024" }, options: [], references: [] },
     });
     expect(jobs[1]).toMatchObject({ id: "owl", outcome: "failed", error: "The key was rejected.", files: [], rating: null });
     expect(jobs[0]).toMatchObject({ id: "cat", outcome: "running", rating: null });
@@ -219,7 +225,7 @@ describe("thumbnails", () => {
 
   test("of a file that has since been deleted are 404, so the page shows a placeholder", async () => {
     const { h, foxFiles } = await start();
-    await writeFile(join(h.dirs.home, "jobs.jsonl"), JSON.stringify(jobRecord("gone", "2026-10-30T12:00:00.000Z", { files: [foxFiles[0] + ".deleted"] })) + "\n");
+    await writeHistory(h, [jobRecord("gone", "2026-10-30T12:00:00.000Z", { files: [foxFiles[0] + ".deleted"] })]);
     expect((await h.send("GET", "/api/jobs/gone/files/0")).status).toBe(404);
   });
 });
@@ -243,7 +249,7 @@ describe("Comparisons in the Job history (ADR 0009)", () => {
       ...extra,
     ];
     await mkdir(h.dirs.home, { recursive: true });
-    await writeFile(join(h.dirs.home, "jobs.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+    await writeHistory(h, lines);
     return h;
   }
 
@@ -308,3 +314,148 @@ describe("Comparisons in the Job history (ADR 0009)", () => {
     expect(page).toContain("Comparison");
   });
 });
+
+/** Starts the settings server over the given Job history lines. */
+async function startWith(lines: Array<Record<string, unknown>>): Promise<SettingsHarness> {
+  const h = (harness = await startSettingsHarness({ now: () => ratedAt }));
+  await writeHistory(h, lines);
+  return h;
+}
+
+async function listedParameters(h: SettingsHarness, id: string) {
+  const { jobs } = (await h.send("GET", "/api/jobs")).json();
+  return jobs.find((job: { id: string }) => job.id === id).parameters;
+}
+
+describe("a Job's parameters", () => {
+  test("mark each option sent by where it came from, when the Job recorded its Standing Options and its own options apart", async () => {
+    const h = await startWith([
+      jobRecord("fox", "2026-10-30T09:00:00.000Z", {
+        parameters: {
+          n: 1,
+          references: [],
+          standingOptions: { quality: "high", background: "opaque", moderation: "low" },
+          jobOptions: { quality: "low", background: "opaque", seed: 42 },
+          providerOptions: { quality: "low", background: "opaque", moderation: "low", seed: 42 },
+        },
+      }),
+    ]);
+
+    expect((await listedParameters(h, "fox")).options).toEqual([
+      // The Job's own value over a different Standing Option.
+      { key: "quality", value: "low", overrides: "high" },
+      // The Job's own value, the same as the Standing Option: shown as the Job's own.
+      { key: "background", value: "opaque" },
+      // From the Standing Options alone.
+      { key: "moderation", value: "low", standing: true },
+      // The Job's own, with no Standing Option for it.
+      { key: "seed", value: 42 },
+    ]);
+  });
+
+  test("leave every option unmarked when the Job recorded only the merged options", async () => {
+    const h = await startWith([
+      jobRecord("fox", "2026-10-30T09:00:00.000Z", {
+        parameters: { n: 1, references: [], standingOptions: { quality: "high" }, providerOptions: { quality: "high", seed: 42 } },
+      }),
+    ]);
+
+    expect((await listedParameters(h, "fox")).options).toEqual([
+      { key: "quality", value: "high" },
+      { key: "seed", value: 42 },
+    ]);
+  });
+
+  test("give what the request asked for, and each result what it turned out to be", async () => {
+    const h = await startWith([
+      jobRecord("fox", "2026-10-30T09:00:00.000Z", {
+        files: ["/out/fox-1.png", "/out/fox-2.png"],
+        parameters: {
+          n: 2,
+          references: [],
+          providerOptions: {},
+          requested: { shape: "16:9", resolution: "2K", size: "2048x1152", format: null },
+        },
+        // litevision could not read the second file.
+        observed: [{ width: 2048, height: 1152, format: "png" }, null],
+      }),
+    ]);
+
+    const { jobs } = (await h.send("GET", "/api/jobs")).json();
+    // A dimension the request named none of is left out.
+    expect(jobs[0].parameters.requested).toEqual({ shape: "16:9", resolution: "2K", size: "2048x1152" });
+    expect(jobs[0].files.map((file: { observed?: unknown }) => file.observed)).toEqual([{ width: 2048, height: 1152, format: "png" }, undefined]);
+  });
+
+  test("give an older Job's request as it was recorded, before litevision read the request itself", async () => {
+    const h = await startWith([
+      jobRecord("fox", "2026-10-30T09:00:00.000Z", {
+        modality: "video",
+        parameters: { n: 1, aspectRatio: "16:9", size: { aspectRatio: "16:9", width: 1280, height: 720 }, seconds: 8, resolution: "720p", references: [], providerOptions: {} },
+      }),
+      jobRecord("owl", "2026-10-30T10:00:00.000Z", { parameters: { n: 1, references: [], providerOptions: {} } }),
+    ]);
+
+    // The Agent asked for the aspect ratio; litevision chose the rest itself.
+    expect(await listedParameters(h, "fox")).toMatchObject({ requested: { shape: "16:9" }, chosen: { size: "1280x720", seconds: 8, resolution: "720p" } });
+    expect(await listedParameters(h, "owl")).not.toHaveProperty("requested");
+    expect(await listedParameters(h, "owl")).not.toHaveProperty("chosen");
+  });
+
+  test("never take an older Job's chosen size for an aspect ratio the Agent did not ask for", async () => {
+    const h = await startWith([
+      jobRecord("fox", "2026-10-30T09:00:00.000Z", {
+        parameters: { n: 1, size: { aspectRatio: "1:1", width: 1024, height: 1024 }, references: [], providerOptions: {} },
+      }),
+    ]);
+
+    const parameters = await listedParameters(h, "fox");
+    expect(parameters).not.toHaveProperty("requested");
+    expect(parameters.chosen).toEqual({ size: "1024x1024" });
+  });
+
+  test("list the Reference images and frames, linking one with a Source Job's content to that Job, and serve each by position", async () => {
+    const h = await startWith([]);
+    const folder = join(h.dirs.output, "refs");
+    await mkdir(folder, { recursive: true });
+    const [sketch, first, last] = ["sketch.png", "first.png", "last.png"].map((name) => join(folder, name));
+    for (const file of [sketch!, first!, last!]) await writeFile(file, tinyPng);
+    await writeHistory(h, [
+        jobRecord("fox", "2026-10-30T09:00:00.000Z", { files: [sketch] }),
+        jobRecord("owl", "2026-10-30T10:00:00.000Z", {
+          modality: "video",
+          parameters: { n: 1, references: [sketch], firstFrame: first, lastFrame: last, providerOptions: {} },
+          sourceJobs: [{ jobId: "fox", result: 1, file: sketch, reference: sketch }],
+          cost: 0.4,
+        }),
+      ]);
+
+    const parameters = await listedParameters(h, "owl");
+    expect(parameters.references).toEqual([
+      { path: sketch, thumbnail: "/api/jobs/owl/references/0", sourceJob: { jobId: "fox", result: 1 } },
+      { path: first, thumbnail: "/api/jobs/owl/references/1", frame: "first" },
+      { path: last, thumbnail: "/api/jobs/owl/references/2", frame: "last" },
+    ]);
+    expect(parameters.cost).toBe(0.4);
+    expect((await listedParameters(h, "fox")).references).toEqual([]);
+    expect(await listedParameters(h, "fox")).not.toHaveProperty("cost");
+
+    const served = await h.send("GET", `/api/jobs/owl/references/2?token=${h.token}`, { token: null });
+    expect(served.status).toBe(200);
+    expect(served.headers["content-type"]).toBe("image/png");
+    expect(served.bytes.equals(Buffer.from(tinyPng))).toBe(true);
+  });
+
+  test("serve only the References a Job recorded, and 404 one no longer on disk", async () => {
+    const h = await startWith([]);
+    const gone = join(h.dirs.output, "gone.png");
+    await writeHistory(h, [jobRecord("owl", "2026-10-30T10:00:00.000Z", { parameters: { n: 1, references: [gone], providerOptions: {} } })]);
+
+    expect((await h.send("GET", "/api/jobs/owl/references/0")).status).toBe(404);
+    expect((await h.send("GET", "/api/jobs/owl/references/1")).status).toBe(404);
+    expect((await h.send("GET", "/api/jobs/nope/references/0")).status).toBe(404);
+    expect((await h.send("GET", "/api/jobs/owl/references/..%2F..%2Fconfig%2Fcredentials.json")).status).toBe(404);
+    expect((await h.send("GET", "/api/jobs/owl/references/0", { token: null })).status).toBe(403);
+  });
+});
+

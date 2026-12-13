@@ -492,32 +492,26 @@ export function recentRatings(jobs: RatedJob[], model: ModelKey, limit: number):
     .slice(0, limit);
 }
 
-/** A Comparison's current Pick, seen from one Job of it: the Job a Model ran, and the Job the User picked. */
-export interface PickWithJob {
+/** A Comparison's current Pick with every Job of it still in the Job history, in the order they started. */
+export interface PickedComparison {
   pick: PickRecord;
-  /** The Model's Job in the Comparison; it was picked when `pick.jobId` is its id. */
-  job: JobRecord;
-  /** The picked Job, when the history still has it. */
-  picked?: JobRecord;
+  jobs: JobRecord[];
 }
 
 /**
- * The current Picks of at most `limit` Comparisons a Model took part in, most recently picked first: one entry for each
- * of the Model's Jobs in them, picked or not (ADR 0009). The Model is followed as in {@link recentRatings}.
+ * The current Picks of at most `limit` Comparisons a Model took part in, most recently picked first, each with all of
+ * its Jobs (ADR 0009). The Model is followed as in {@link recentRatings}.
  */
-export function recentPicks(jobs: RatedJob[], model: ModelKey, limit: number): PickWithJob[] {
-  const byId = new Map(jobs.map(({ job }) => [job.id, job]));
-  const entries = jobs
-    .flatMap(({ job, pick }) => {
-      if (pick === undefined || !ranOn(job, model)) return [];
-      const picked = byId.get(pick.jobId);
-      return [{ pick, job, ...(picked === undefined ? {} : { picked }) }];
-    })
-    .sort((a, b) => Date.parse(b.pick.pickedAt) - Date.parse(a.pick.pickedAt));
-  const comparisons = new Set<string>();
-  return entries.filter(({ pick }) => {
-    if (comparisons.size === limit && !comparisons.has(pick.comparison)) return false;
-    comparisons.add(pick.comparison);
-    return true;
-  });
+export function recentPicks(jobs: RatedJob[], model: ModelKey, limit: number): PickedComparison[] {
+  const comparisons = new Map<string, PickedComparison>();
+  for (const { job, pick } of jobs) {
+    if (pick === undefined || !ranOn(job, model) || comparisons.has(pick.comparison)) continue;
+    comparisons.set(pick.comparison, { pick, jobs: [] });
+  }
+  for (const { job } of jobs) {
+    if (job.comparison !== undefined) comparisons.get(job.comparison)?.jobs.push(job);
+  }
+  // A Comparison's Jobs usually share a start time; the stable sort then keeps them in their order in the Job history.
+  for (const comparison of comparisons.values()) comparison.jobs.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  return [...comparisons.values()].sort((a, b) => Date.parse(b.pick.pickedAt) - Date.parse(a.pick.pickedAt)).slice(0, limit);
 }

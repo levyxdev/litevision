@@ -30,7 +30,7 @@ import {
   recentRatings,
   verdicts,
   type PickRecord,
-  type PickWithJob,
+  type PickedComparison,
   type RatedJob,
   type RatingRecord,
   type RatingWithJob,
@@ -201,17 +201,27 @@ const listedModelSchema = z.object({
     .array(
       z.object({
         comparison_id: z.string(),
-        job_id: z.string().describe("This Model's Job in the Comparison."),
-        picked: z.boolean().describe("Whether the User picked this Model's Job."),
-        result: z.number().optional().describe("When picked: which result of the Job the User picked, from 1; absent when they picked the whole Job."),
-        picked_model: z.string().optional().describe("Alias of the Model whose Job the User picked."),
         picked_at: z.string(),
-        prompt: z.string().describe("The start of this Model's Job's prompt."),
+        jobs: z
+          .array(
+            z.object({
+              job_id: z.string(),
+              picked: z.literal(true).optional().describe("On the Job the User picked."),
+              result: z.number().optional().describe("On the picked Job: which result the User picked, from 1; absent when they picked the whole Job."),
+              model: z.string().optional().describe("The Job's Model, when the Comparison's Jobs ran on different Models."),
+              prompt: z.string().optional().describe("The Job's whole prompt, when the Comparison's Jobs had different prompts."),
+              provider_options: z
+                .record(z.string(), z.unknown())
+                .optional()
+                .describe("The Job's values of the `provider_options` that differed between the Comparison's Jobs, merged over Standing Options as sent."),
+            }),
+          )
+          .describe("The Comparison's Jobs, in the order they started."),
       }),
     )
     .optional()
     .describe(
-      `Only with \`model\`: the current Picks of up to ${recentPicksShown} Comparisons this Model took part in, most recently picked first, one entry per Job of this Model in them.`,
+      `Only with \`model\`: the current Picks of up to ${recentPicksShown} Comparisons this Model took part in, most recently picked first, each giving only what differed between its Jobs.`,
     ),
   parameter_schema: z
     .unknown()
@@ -379,16 +389,30 @@ function pickOutput(pick: PickRecord) {
   };
 }
 
-function recentPickOutput({ pick, job, picked }: PickWithJob) {
-  const isPicked = pick.jobId === job.id;
+/** A Comparison and its Pick, giving for each Job only what differed between the Comparison's Jobs. */
+function recentPickOutput({ pick, jobs }: PickedComparison) {
+  const differs = (of: (job: JobRecord) => unknown) => new Set(jobs.map((job) => JSON.stringify(of(job)))).size > 1;
+  const models = differs((job) => job.model);
+  const prompts = differs((job) => job.prompt);
+  const optionKeys = [...new Set(jobs.flatMap((job) => Object.keys(job.parameters.providerOptions)))].filter((key) =>
+    differs((job) => job.parameters.providerOptions[key]),
+  );
   return {
     comparison_id: pick.comparison,
-    job_id: job.id,
-    picked: isPicked,
-    ...(isPicked && pick.result !== undefined ? { result: pick.result } : {}),
-    ...(picked === undefined ? {} : { picked_model: picked.model }),
     picked_at: pick.pickedAt,
-    prompt: promptStart(job.prompt),
+    // The result's compaction (ADR 0017) leaves out every field that is undefined here, and options with no key left.
+    jobs: jobs.map((job) => {
+      const picked = pick.jobId === job.id;
+      const sent = job.parameters.providerOptions;
+      return {
+        job_id: job.id,
+        picked: picked || undefined,
+        result: picked ? pick.result : undefined,
+        model: models ? job.model : undefined,
+        prompt: prompts ? job.prompt : undefined,
+        provider_options: Object.fromEntries(optionKeys.filter((key) => key in sent).map((key) => [key, sent[key]])),
+      };
+    }),
   };
 }
 
@@ -1260,7 +1284,7 @@ export function createServer(deps: ServerDeps): McpServer {
     "list_models",
     {
       description:
-        "List the User's configured Models, to choose one by what it accepts and costs: each Model's Alias, Modality (image or video), model id, Provider, Model Notes, Standing Options, a summary of its Parameter Guide and the `provider_options` keys under each Option Status, and the default Model of each Modality. Pass `model` for one Model in detail: its docs link, full Parameter Guide (or the Provider's own parameter schema, which wins), each Option Status with its value, Job, date and reason, its five most recent Ratings and the Picks of up to five Comparisons it took part in. An Option Status is what the latest evidence shows of a value sent, from facts alone: Honoured, the result was checked and matched; Ignored, it was checked and did not match; Rejected, the Provider's error named it; Accepted, the Provider did not reject it, but nothing checks its effect. Providers change their rules, so read the docs first when a date is old.",
+        "List the User's configured Models, to choose one by what it accepts and costs: each Model's Alias, Modality (image or video), model id, Provider, Model Notes, Standing Options, a summary of its Parameter Guide and the `provider_options` keys under each Option Status, and the default Model of each Modality. Pass `model` for one Model in detail: its docs link, full Parameter Guide (or the Provider's own parameter schema, which wins), each Option Status with its value, Job, date and reason, its five most recent Ratings and the Picks of up to five Comparisons it took part in. Each Comparison lists its Jobs with only what differed between them, `model`, `prompt` (whole) or the differing `provider_options`; a field left out was the same on every Job, and `picked` marks the User's choice. An Option Status is what the latest evidence shows of a value sent, from facts alone: Honoured, the result was checked and matched; Ignored, it was checked and did not match; Rejected, the Provider's error named it; Accepted, the Provider did not reject it, but nothing checks its effect. Providers change their rules, so read the docs first when a date is old.",
       inputSchema: {
         model: z.string().optional().describe("Alias of one Model to describe in detail. Omit to list every Model."),
       },

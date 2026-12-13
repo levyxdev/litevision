@@ -149,10 +149,10 @@ describe("pick_result", () => {
 
     // Both stay in the append-only history; the latest is the Comparison's Pick now.
     expect((await picksIn()).map((line) => line.jobId)).toEqual(["a", "b"]);
-    const listed = await recentPicksOf("gpt-image");
-    expect(listed).toEqual([
-      { comparison_id: "c1", job_id: "a", picked: false, picked_model: "dall-e", picked_at: "2026-11-05T10:05:00.000Z", prompt: "prompt of a" },
+    expect(await recentPicksOf("gpt-image")).toMatchObject([
+      { comparison_id: "c1", picked_at: "2026-11-05T10:05:00.000Z", jobs: [{ job_id: "a" }, { job_id: "b", picked: true }] },
     ]);
+    expect((await recentPicksOf("gpt-image"))![0]).not.toHaveProperty("jobs.0.picked");
   });
 
   test("a Pick is not a Rating and leaves every Option Status unchanged", async () => {
@@ -192,10 +192,87 @@ async function recentPicksOf(model: string): Promise<unknown[] | undefined> {
 }
 
 describe("list_models with `model`: recent Picks", () => {
-  test("shows the Model's recent Comparisons with a Pick, newest Pick first: whether its Job was picked, and the start of the prompt", async () => {
+  test("gives each Comparison once, with its Jobs in the order they started and only what differed between them", async () => {
+    await start([
+      jobRecord("a", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: "a red fox" }),
+      jobRecord("b", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: "a red fox", ...onDalle }),
+    ]);
+    await pick({ comparison_id: "c1", job_id: "b", result: 2 }, "2026-11-05T10:00:00.000Z");
+
+    // The same prompt and options on both Jobs say nothing about the Pick, so only the Models appear.
+    expect(await recentPicksOf("gpt-image")).toEqual([
+      {
+        comparison_id: "c1",
+        picked_at: "2026-11-05T10:00:00.000Z",
+        jobs: [
+          { job_id: "a", model: "gpt-image" },
+          { job_id: "b", picked: true, result: 2, model: "dall-e" },
+        ],
+      },
+    ]);
+  });
+
+  test("gives each prompt in full when the prompts differed", async () => {
+    const sun = "A logo for Sol: a bright sun rising over calm water, flat vector, two colours, the word SOL set in a geometric sans below it";
+    const spanish = "A logo for Sol: a bright sun rising over calm water, flat vector, two colours, the word SOL set in a Spanish hand-lettered script below it";
+    await start([
+      jobRecord("a", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: sun }),
+      jobRecord("b", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: spanish }),
+    ]);
+    await pick({ comparison_id: "c1", job_id: "a" }, "2026-11-05T10:00:00.000Z");
+
+    // The prompts part after the first 80 characters, so nothing of them is cut; the shared Model is left out.
+    expect(await recentPicksOf("gpt-image")).toEqual([
+      {
+        comparison_id: "c1",
+        picked_at: "2026-11-05T10:00:00.000Z",
+        jobs: [
+          { job_id: "a", picked: true, prompt: sun },
+          { job_id: "b", prompt: spanish },
+        ],
+      },
+    ]);
+  });
+
+  test("gives only the provider_options that differed, each Job with its own values", async () => {
+    const sent = (providerOptions: Record<string, unknown>) => ({ parameters: { n: 2, references: [], providerOptions } });
+    await start([
+      jobRecord("a", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: "a red fox", ...sent({ quality: "high", size: "1024x1024", seed: 7 }) }),
+      jobRecord("b", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: "a red fox", ...sent({ quality: "low", size: "1024x1024" }) }),
+      jobRecord("c", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: "a red fox", ...sent({ size: "1024x1024" }) }),
+    ]);
+    await pick({ comparison_id: "c1", job_id: "a", result: 1 }, "2026-11-05T10:00:00.000Z");
+
+    // `size` was the same everywhere; a Job that did not send `quality` or `seed` has none of them.
+    expect(await recentPicksOf("gpt-image")).toEqual([
+      {
+        comparison_id: "c1",
+        picked_at: "2026-11-05T10:00:00.000Z",
+        jobs: [
+          { job_id: "a", picked: true, result: 1, provider_options: { quality: "high", seed: 7 } },
+          { job_id: "b", provider_options: { quality: "low" } },
+          { job_id: "c" },
+        ],
+      },
+    ]);
+  });
+
+  test("gives no Model, prompt or options when the Jobs shared them all", async () => {
+    await start([
+      jobRecord("a", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: "a red fox" }),
+      jobRecord("b", "2026-11-05T09:00:00.000Z", { comparison: "c1", prompt: "a red fox" }),
+    ]);
+    await pick({ comparison_id: "c1", job_id: "b" }, "2026-11-05T10:00:00.000Z");
+
+    expect(await recentPicksOf("gpt-image")).toEqual([
+      { comparison_id: "c1", picked_at: "2026-11-05T10:00:00.000Z", jobs: [{ job_id: "a" }, { job_id: "b", picked: true }] },
+    ]);
+  });
+
+  test("shows the Model's recent Comparisons with a Pick, newest Pick first, and none it took no part in", async () => {
     await start([
       ...comparisonC1(),
-      jobRecord("c", "2026-11-05T09:10:00.000Z", { comparison: "c2", prompt: "a fox\n  in the snow" }),
+      jobRecord("c", "2026-11-05T09:10:00.000Z", { comparison: "c2" }),
       jobRecord("d", "2026-11-05T09:10:00.000Z", { comparison: "c2", ...onDalle }),
       // A Comparison without a Pick says nothing yet.
       jobRecord("e", "2026-11-05T09:20:00.000Z", { comparison: "c3" }),
@@ -208,20 +285,23 @@ describe("list_models with `model`: recent Picks", () => {
     await pick({ comparison_id: "c1", job_id: "b" }, "2026-11-05T10:01:00.000Z");
     await pick({ comparison_id: "c4", job_id: "g" }, "2026-11-05T10:02:00.000Z");
 
-    const result = await describeModel("gpt-image");
-
-    expect(result.isError).toBeFalsy();
-    expect((result.structuredContent as { models: Array<{ recent_picks?: unknown[] }> }).models[0]!.recent_picks).toEqual([
-      { comparison_id: "c1", job_id: "a", picked: false, picked_model: "dall-e", picked_at: "2026-11-05T10:01:00.000Z", prompt: "prompt of a" },
-      { comparison_id: "c2", job_id: "c", picked: true, result: 2, picked_model: "gpt-image", picked_at: "2026-11-05T10:00:00.000Z", prompt: "a fox in the snow" },
+    expect(await recentPicksOf("gpt-image")).toMatchObject([
+      { comparison_id: "c1", jobs: [{ job_id: "a", model: "gpt-image" }, { job_id: "b", picked: true, model: "dall-e" }] },
+      { comparison_id: "c2", jobs: [{ job_id: "c", picked: true, result: 2, model: "gpt-image" }, { job_id: "d", model: "dall-e" }] },
     ]);
+    expect(((await recentPicksOf("dall-e")) as Array<{ comparison_id: string }>).map((entry) => entry.comparison_id)).toEqual(["c4", "c1", "c2"]);
+  });
 
-    expect(await recentPicksOf("dall-e")).toMatchObject([
-      { comparison_id: "c4", job_id: "g", picked: true },
-      { comparison_id: "c4", job_id: "h", picked: false },
-      { comparison_id: "c1", job_id: "b", picked: true },
-      { comparison_id: "c2", job_id: "d", picked: false, picked_model: "gpt-image" },
+  test("leaves out a Job deleted from the Job history", async () => {
+    await start([
+      ...comparisonC1(),
+      jobRecord("x", "2026-11-05T09:00:00.000Z", { comparison: "c1" }),
     ]);
+    await pick({ comparison_id: "c1", job_id: "a" }, "2026-11-05T10:00:00.000Z");
+    const deleted = await harness!.client.callTool({ name: "delete_jobs", arguments: { job_ids: ["x"] } });
+    expect(deleted.isError, textOf(deleted)).toBeFalsy();
+
+    expect(((await recentPicksOf("gpt-image")) as Array<{ jobs: Array<{ job_id: string }> }>)[0]!.jobs.map((job) => job.job_id)).toEqual(["a", "b"]);
   });
 
   test("shows at most five Comparisons, and says when the Model has none yet", async () => {
@@ -235,8 +315,10 @@ describe("list_models with `model`: recent Picks", () => {
 
     for (const id of ids) await pick({ comparison_id: `c${id}`, job_id: `j${id}` }, `2026-11-05T10:0${id}:00.000Z`);
 
-    const picks = (await recentPicksOf("gpt-image")) as Array<{ comparison_id: string }>;
-    expect(picks.map((entry) => entry.comparison_id)).toEqual(["c6", "c6", "c5", "c4", "c3", "c2"]);
+    // c6 has two Jobs of this Model and is still one entry.
+    const picks = (await recentPicksOf("gpt-image")) as Array<{ comparison_id: string; jobs: unknown[] }>;
+    expect(picks.map((entry) => entry.comparison_id)).toEqual(["c6", "c5", "c4", "c3", "c2"]);
+    expect(picks[0]!.jobs).toHaveLength(2);
   });
 
   test("list_models without `model` does not show Picks", async () => {
