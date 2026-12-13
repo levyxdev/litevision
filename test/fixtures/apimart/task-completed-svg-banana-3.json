@@ -1,0 +1,32 @@
+{
+  "code": 200,
+  "data": {
+    "actual_time": 22,
+    "billing_status": "settled",
+    "completed": 1797152269,
+    "cost": 0.034922,
+    "created": 1797152247,
+    "credits_cost": 0.34922,
+    "estimated_time": 100,
+    "id": "task_01KPQ7J7DWB7QZ3WCEK3YVPBRA",
+    "progress": 100,
+    "result": {
+      "images": [
+        {
+          "expires_at": 1797411469,
+          "url": [
+            "https://getapib.org/image/boat_2.svg",
+            "https://getapib.org/image/boat_3.png"
+          ]
+        }
+      ]
+    },
+    "status": "completed",
+    "usage": {
+      "input_tokens": 12,
+      "output_tokens": 2458,
+      "output_tokens_details": { "image_tokens": 1120, "text_tokens": 1338 },
+      "total_tokens": 2470
+    }
+  }
+}

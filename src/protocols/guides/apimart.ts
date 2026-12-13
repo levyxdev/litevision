@@ -193,12 +193,43 @@ const flux3: ParameterGuide = {
   shapeFields: ["aspect_ratio", "size"],
 };
 
+const nanoBanana3: ParameterGuide = {
+  family: "Nano Banana 3 on APIMart",
+  parameters: [
+    { name: "size", values: `${geminiRatios10}, 1:4, 4:1, 1:8, 8:1; pixels are rejected.`, default: "auto: the model decides, and one reference sets the shape", price: "no effect." },
+    { name: "resolution", values: "1K, 2K, 4K, 8K (16:9 2K is 2720x1530); an SVG takes 1K or 2K, which sets only the detail of the pictures inside it.", default: "1K", price: "image output tokens 1120, 1680, 3780, 11340 per image." },
+    {
+      name: "task",
+      values: "svg: a layered SVG with editable text, from the prompt or 1–14 PNG, JPEG or WebP references; its detailed parts are pictures embedded in it. upscale: enlarges 1–14 references to resolution 2K, 4K or 8K.",
+      default: "none: an ordinary image",
+      price: "an SVG at 1K cost about $0.035 (tried 2026-12-13).",
+    },
+    { name: "output_format", values: "png, jpeg, jpg; svg is the same as task svg.", default: "png when transparent, else jpeg", price: "no effect." },
+    { name: "background", values: "auto, transparent, opaque; an SVG takes only auto.", default: "auto", price: "no effect." },
+    { name: "thinking_level", values: "minimal, medium, high.", default: "medium", price: "reasoning bills as text output." },
+    references("up to 14, 20 MB each and 64 MB in all"),
+    count("1–4 (8K, SVG, upscale and google_search: 1)"),
+  ],
+  sources: [page("gemini-nano-banana-3/generation"), pricing],
+  checked: "2026-12-13",
+  notes: [
+    "Also takes system_instruction, google_search, google_image_search, mask_url, layer_decomposition, media_resolution, video_urls and document_urls.",
+    "An SVG comes back about 1K whatever the resolution, its pixels varying: 3:4 came back 900x1200 once and 896x1152 once (2026-12-13). Other sizes may differ from Google's by a few pixels.",
+    "litevision keeps one image per request: of an SVG and its flattened PNG preview, the SVG.",
+    "nano-banana-3-ext names its fields differently (aspect_ratio, generation_type svg_layering).",
+    pricingNote,
+  ],
+  shapeFields: ["size"],
+  formatField: "output_format",
+};
+
 const entries: Array<{ matches: RegExp; guide: ParameterGuide }> = [
   { matches: /^gpt-image-2\.[56]-ext$/, guide: gptImageExt },
   { matches: /^gpt-image-2\.5-(flare|sunburst)$/, guide: gptImage25 },
   { matches: /^gpt-image-2\.6-(flare|sunburst)$/, guide: gptImage26 },
   { matches: /^gpt-image-2(-ext|-official)?$/, guide: gptImage2 },
   { matches: /^gpt-image-1(\.5)?(-official)?$/, guide: gptImage1 },
+  { matches: /^gemini-nano-banana-3$/, guide: nanoBanana3 },
   {
     matches: /^gemini-nano-banana-2\.1(-ext)?$/,
     guide: gemini(

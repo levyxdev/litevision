@@ -70,9 +70,9 @@ export const gptImage26Formats: GuideParameter[] = [
   {
     name: "svg.model",
     values:
-      "with output_format svg only: the OpenAI text model that writes the SVG. gpt-6-luna is the best value; gpt-6.2-sol draws finer detail, slower.",
+      "with output_format svg only: the OpenAI text model that writes the SVG. Use gpt-6.2-sol; where its SVG falls short, gpt-6.3-astra, the newest. gpt-6-luna costs a tenth of sol for plainer drawings.",
     default: "none: OpenAI refuses an svg without it where the project has SVG model selection on; where it is off, leave svg out",
-    price: "its own tokens: one SVG cost about $0.001–0.004 with gpt-6-luna and $0.01–0.09 with gpt-6.2-sol (measured 2026-12-12).",
+    price: "its own tokens: one SVG cost about $0.01–0.09 with gpt-6.2-sol and $0.001–0.004 with gpt-6-luna (measured 2026-12-12); gpt-6.3-astra's tokens cost 4 times sol's ($8 / $40 per 1M).",
   },
   { name: "svg.reasoning.effort", values: "none, minimal, low, medium, high, xhigh, max, as far as svg.model takes them.", default: "svg.model's own", price: "more reasoning tokens." },
   { name: "frame_count", values: "with output_format gif only: 2–16.", default: "9", price: "not documented." },

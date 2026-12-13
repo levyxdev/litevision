@@ -99,6 +99,24 @@ describe("apimart Protocol", () => {
     expect(output.files[0]).toEndWith(".svg");
   });
 
+  test("of a Nano Banana 3 layered SVG, which names no svg_url, saves the SVG and not its PNG preview, also after a restart", async () => {
+    harness = await startHarness(
+      apimartSetup(
+        {
+          [taskUrl()]: recorded("apimart/task-completed-svg-banana-3.json"),
+          "GET https://getapib.org/image/boat_2.svg": () => new Response(new Uint8Array(svgOfSize(900, 1200))),
+          "GET https://getapib.org/image/boat_3.png": png,
+        },
+        "gemini-nano-banana-3",
+      ),
+    );
+    const output = (await generate(harness, { provider_options: { task: "svg", size: "3:4" } })).structuredContent as unknown as GenerateResult;
+    expect(output.files).toHaveLength(1);
+    expect(output.files[0]).toEndWith(".svg");
+    expect(harness.requests.some((request) => request.url.endsWith("boat_3.png"))).toBe(false);
+    expect((await readHistoryLines(harness))[1]).toMatchObject({ resume: { taskIds: [taskId], svg: true } });
+  });
+
   test("records the task id as soon as it is submitted, then the outcome and the cost", async () => {
     harness = await startHarness(apimartSetup());
     const output = (await generate(harness)).structuredContent as unknown as GenerateResult;

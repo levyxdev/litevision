@@ -59,7 +59,14 @@ const taskSchema = z.object({
   }),
 });
 
-const resumeSchema = z.object({ taskIds: z.array(z.string()).min(1) });
+const resumeSchema = z.object({ taskIds: z.array(z.string()).min(1), svg: z.boolean().optional() });
+
+/**
+ * Whether the request asks for a layered SVG. Its result's `url` then lists the SVG first and a flattened PNG preview
+ * of it second, which is no result of its own (GPT Image 2.6 also names it in `svg_url`; Nano Banana 3 does not).
+ */
+const asksForSvg = (options: Record<string, unknown>) =>
+  options.output_format === "svg" || options.task === "svg" || options.generation_type === "svg_layering";
 
 interface KnownModel {
   matches: RegExp;
@@ -80,6 +87,7 @@ const knownModels: KnownModel[] = [
   { matches: /^gpt-image-2\.5-ext$/, docsPage: "gpt-image-2.5-ext/generation", batches: true },
   { matches: /^gpt-image-2\.6-ext$/, docsPage: "gpt-image-2.6-ext/generation", batches: false },
   { matches: /^gpt-image-1(\.5)?(-official)?$/, docsPage: "gpt-image-1/generation", batches: true },
+  { matches: /^gemini-nano-banana-3$/, docsPage: "gemini-nano-banana-3/generation", batches: true },
   { matches: /^gemini-nano-banana-2\.1$/, docsPage: "gemini-nano-banana-2.1/generation", batches: true },
   { matches: /^(gemini-3\.1-flash-lite-image(-ext)?|nano-banana-2-lite)$/, docsPage: "gemini-3.1-flash/generation-lite", batches: true },
   { matches: /^(gemini-3-pro-image-preview(-official)?|nano-banana-pro(-ext)?)$/, docsPage: "gemini-3-pro/generation", batches: false },
@@ -147,7 +155,7 @@ async function submitTask(
 }
 
 /** Polls one task until it ends, and returns its images or its typed error. */
-async function pollTask(taskId: string, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<JobImages> {
+async function pollTask(taskId: string, svg: boolean, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<JobImages> {
   // `language=en` asks for the error message of a failed task in English.
   const url = `${baseUrlOf(target)}/tasks/${encodeURIComponent(taskId)}?language=en`;
   for (;;) {
@@ -159,7 +167,7 @@ async function pollTask(taskId: string, target: ModelTarget, http: HttpTransport
     const task = parsed.data.data;
     if (task.status === "completed") {
       const images = (task.result?.images ?? [])
-        .flatMap((image) => image.svg_url ?? image.url)
+        .flatMap((image) => image.svg_url ?? (svg ? [image.url].flat().slice(0, 1) : image.url))
         .map((url): GeneratedImage => ({ url }));
       if (images.length === 0) throw providerError("other", target.providerId, `task ${taskId} completed without images.`);
       return { images, ...(task.cost === undefined ? {} : { cost: task.cost }) };
@@ -182,15 +190,16 @@ async function pollTask(taskId: string, target: ModelTarget, http: HttpTransport
 /** Waits for every task of a Job and keeps whatever images came back; only when none did does the Job fail. */
 function waitForTasks(
   taskIds: string[],
+  svg: boolean,
   target: ModelTarget,
   http: HttpTransport,
   context: JobContext,
   submissionFailures: Error[] = [],
 ): SubmittedJob {
   return {
-    resumeHandle: { taskIds },
+    resumeHandle: svg ? { taskIds, svg } : { taskIds },
     async wait() {
-      const settled = await Promise.allSettled(taskIds.map((taskId) => pollTask(taskId, target, http, context)));
+      const settled = await Promise.allSettled(taskIds.map((taskId) => pollTask(taskId, svg, target, http, context)));
       const done = settled.flatMap((outcome) => (outcome.status === "fulfilled" ? [outcome.value] : []));
       const failures = [...submissionFailures, ...settled.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as Error] : []))];
       // Shutting down abandons the Job, whatever else happened to its tasks.
@@ -278,13 +287,13 @@ export const apimart: ProtocolAdapter = {
     const taskIds = settled.flatMap((outcome) => (outcome.status === "fulfilled" ? [outcome.value] : []));
     const failures = settled.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as Error] : []));
     if (taskIds.length === 0) throw failures[0]!;
-    return waitForTasks(taskIds, target, http, context, failures);
+    return waitForTasks(taskIds, asksForSvg(request.providerOptions), target, http, context, failures);
   },
 
   resume(handle, target, http, context) {
     const parsed = resumeSchema.safeParse(handle);
     if (!parsed.success) throw providerError("other", target.providerId, "the Job history holds no task ids to pick the Job up from.");
-    return waitForTasks(parsed.data.taskIds, target, http, context);
+    return waitForTasks(parsed.data.taskIds, parsed.data.svg ?? false, target, http, context);
   },
 
   async testConnection(target, http) {
