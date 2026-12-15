@@ -134,6 +134,8 @@ async function sendInteraction(request: ImageRequest, target: ModelTarget, http:
 
 /** Gemini's Interactions API (`POST /interactions`): synchronous, one image per request, references sent inline. */
 export const gemini: ProtocolAdapter = {
+  credentialHeader: { name: "x-goog-api-key" },
+
   // Gemini's `/models` says nothing about a model's parameters, so there is no `fetchModelInfo` (ADR 0004).
 
   // The image generation guide documents `image_size` and the other response format fields `provider_options` may set.

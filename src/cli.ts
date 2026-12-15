@@ -9,6 +9,7 @@ import { fetchTransport } from "./http.ts";
 import { catalog } from "./local/catalog.ts";
 import { detectHardware } from "./local/hardware.ts";
 import { runLocal, type LocalCommand } from "./local/install.ts";
+import { parseConfigure, runConfigure, type ConfigureCommand } from "./configure.ts";
 import { createServer } from "./server.ts";
 import { openInBrowser } from "./settings/browser.ts";
 import { defaultSettingsIdleMs, startSettingsServer } from "./settings/server.ts";
@@ -24,9 +25,19 @@ Commands:
     --force                   Even if it will likely not fit this machine
     --yes                     Without asking, once the User has agreed to the download
   local remove <model>        Delete a local Model's weights and remove it from the configuration
-    --yes                     Without asking`;
+    --yes                     Without asking
+  provider set <id>           Add a Provider, or change its base URL; enter its Credential in the settings page
+    --base-url <url>
+  model set <alias>           Add a Model, or change the fields given
+    --provider <id>           Needed for a new Model, as are --model-id and --protocol
+    --model-id <id>
+    --protocol <protocol>
+    --modality image|video    A new Model makes images unless this says video
+    --default                 Make it the default Model of its Modality
+    --notes <text>            Its Model Notes
+    --standing-options <json> Its Standing Options, a JSON object`;
 
-export type Command = { kind: "serve" } | { kind: "settings" } | LocalCommand | { kind: "exit"; code: number; output: string };
+export type Command = { kind: "serve" } | { kind: "settings" } | LocalCommand | ConfigureCommand | { kind: "exit"; code: number; output: string };
 
 const usageError = (problem: string): Command => ({ kind: "exit", code: 1, output: `${problem}\n\n${usage}` });
 
@@ -52,6 +63,10 @@ export function parseCommand(argv: string[]): Command {
   if (command === undefined) return { kind: "serve" };
   if (command === "settings") return { kind: "settings" };
   if (command === "local") return parseLocal(rest);
+  if (command === "provider" || command === "model") {
+    const parsed = parseConfigure(command, rest);
+    return typeof parsed === "string" ? usageError(parsed) : parsed;
+  }
   if (command === "--help" || command === "-h") return { kind: "exit", code: 0, output: usage };
   return usageError(`Unknown command: ${command}`);
 }
@@ -89,6 +104,8 @@ if (isEntry) {
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => process.exit(128 + constants.signals[signal]));
   } else if (command.kind === "settings") {
     await runSettings();
+  } else if (command.kind === "provider" || command.kind === "model") {
+    process.exitCode = await runConfigure(command, { dirs: defaultDirs(), now: () => new Date(), print: (line) => console.log(line) });
   } else if (command.kind === "local") {
     process.exitCode = await runLocal(command, {
       dirs: defaultDirs(),

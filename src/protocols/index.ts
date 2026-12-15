@@ -1,5 +1,6 @@
-import { ConfigError, requireCredential, type Model, type Provider } from "../config.ts";
+import { ConfigError, requireCredential, savedCredentialOf, type Model, type Provider } from "../config.ts";
 import type { Dirs } from "../dirs.ts";
+import { credentialPlaceholder, type Platform } from "../platform.ts";
 import { apimart } from "./apimart.ts";
 import { gemini } from "./gemini.ts";
 import { openaiImages } from "./openai-images.ts";
@@ -37,9 +38,14 @@ export function adapterFor(model: Model): ProtocolAdapter {
   return adapter;
 }
 
-/** The Credential a Job on `provider` sends through `adapter`: empty for a Protocol that needs none. */
-export async function credentialFor(dirs: Dirs, provider: Provider, adapter: ProtocolAdapter): Promise<string> {
-  return adapter.needsCredential === false ? "" : requireCredential(dirs, provider);
+/**
+ * The Credential a Job on `provider` sends through `adapter`: empty for a Protocol that needs none. In Claude Code on
+ * the web, a Provider with none saved gets a placeholder, which the platform replaces with the key (ADR 0018).
+ */
+export async function credentialFor(dirs: Dirs, provider: Provider, adapter: ProtocolAdapter, platform: Platform = "local"): Promise<string> {
+  if (adapter.needsCredential === false) return "";
+  if (platform === "claude-code-web") return (await savedCredentialOf(dirs, provider)) ?? credentialPlaceholder;
+  return requireCredential(dirs, provider);
 }
 
 /**

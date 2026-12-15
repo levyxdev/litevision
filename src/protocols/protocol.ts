@@ -1,4 +1,5 @@
 import type { HttpTransport } from "../http.ts";
+import type { CredentialHeader } from "../platform.ts";
 import type { ParameterGuide, RequestFields, ShapeField } from "./parameter-guide.ts";
 
 /** What a Model generates (ADR 0005). */
@@ -160,6 +161,11 @@ export interface ProtocolAdapter {
    * Credential, and the adapter gets an empty one. True when omitted.
    */
   needsCredential?: boolean;
+  /**
+   * The header a Provider reads the Credential from, where it is not `Authorization: Bearer`: what an Agent platform
+   * that adds the Credential to requests needs to know (ADR 0018).
+   */
+  credentialHeader?: CredentialHeader;
   /**
    * True for a Protocol whose Jobs run on the Runtime (ADR 0014): they wait for their turn in the machine-wide queue,
    * and go to the shared Runtime litevision installed, started when none runs, instead of the Provider's base URL.

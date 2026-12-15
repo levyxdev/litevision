@@ -12,8 +12,9 @@ import type { Runtime } from "./local/runtime.ts";
 import { fileTypeOf, mediaFactsOf, type MediaFacts } from "./media.ts";
 import type { Requested } from "./protocols/parameter-guide.ts";
 import type { NormalisedRequest, NormalisedVideoRequest } from "./protocols/requests.ts";
-import { providerError, providerLabel } from "./protocols/errors.ts";
+import { providerError, providerLabel, providerSaid } from "./protocols/errors.ts";
 import { adapterForProtocol, credentialFor } from "./protocols/index.ts";
+import { credentialForm, refusedOnPlatformMessage, type Platform } from "./platform.ts";
 import { checkResult, mismatchOf } from "./result-check.ts";
 import { contentHash, findSourceJobs } from "./source-jobs.ts";
 import type { OptionInputs } from "./standing-options.ts";
@@ -57,6 +58,8 @@ export interface JobRunnerDeps {
   retryDelayMs?: number;
   /** Where Jobs on a Protocol that runs on the Runtime go, once the machine-wide queue gives them their turn. */
   runtime: Runtime;
+  /** Where litevision runs, which decides how a Credential reaches a Provider (ADR 0018). Defaults to `local`. */
+  platform?: Platform;
 }
 
 interface SpecBase extends ResolvedModel {
@@ -476,7 +479,7 @@ export class JobRunner {
     if (provider === undefined) {
       throw needsSettings(`Job "${record.id}" ran on Provider "${record.provider}", which is no longer configured, so it cannot be picked up again.`);
     }
-    const credential = await credentialFor(this.deps.dirs, provider, adapter);
+    const credential = await credentialFor(this.deps.dirs, provider, adapter, this.deps.platform);
     // This process runs it now: claimed first, so it is not taken for interrupted and deleted meanwhile.
     await this.append(base, "running", { resume: handle });
     const target = { providerId: provider.id, baseUrl: provider.baseUrl ?? "", modelId: record.modelId, credential };
@@ -559,7 +562,12 @@ export class JobRunner {
         throw new JobFailedError(base.id, "cancelled", message);
       }
       const kind = error instanceof ProviderError ? error.kind : "other";
-      const message = safe((error as Error).message);
+      const reported = (error as Error).message;
+      const message = safe(
+        kind === "auth" && this.deps.platform === "claude-code-web" && adapter.needsCredential !== false
+          ? refusedOnPlatformMessage(base.provider, credentialForm(target.baseUrl, adapter.credentialHeader), providerSaid(reported))
+          : reported,
+      );
       const options = error instanceof ProviderError ? error.options : [];
       await this.append(base, "failed", { error: { kind, message, ...(options.length === 0 ? {} : { options: [...options] }) } });
       throw new JobFailedError(base.id, kind, message);

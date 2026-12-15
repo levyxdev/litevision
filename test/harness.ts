@@ -44,6 +44,8 @@ export interface HarnessOptions {
   reachRuntime?: boolean;
   /** Runs this harness on another's home and output folders, as a second session on the same machine. */
   shareHomeWith?: Harness;
+  /** Runs litevision as in Claude Code on the web, where the platform adds the Credential (ADR 0018); otherwise as on the User's own machine. */
+  claudeCodeWeb?: boolean;
 }
 
 /** One event the fake Runtime logged: `start` (with `args`), `load`, `generate`, `done` or `cancel`. */
@@ -118,6 +120,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       pollIntervalMs: options.pollIntervalMs,
       retryDelayMs: options.retryDelayMs ?? 1,
       catalog: options.catalog,
+      platform: options.claudeCodeWeb === true ? "claude-code-web" : "local",
       ...(options.runtimeAt === undefined ? {} : { runtime: recordedRuntime(options.runtimeAt) }),
     });
     const client = new Client({ name: "test", version: "0.0.0" });

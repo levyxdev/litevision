@@ -9,6 +9,7 @@ import {
   modelNotesMaxLength,
   needsSettings,
   changeAuthors,
+  savedCredentialOf,
   resolveModel,
   type Config,
   type Model,
@@ -46,7 +47,10 @@ import { byStatus, optionStatusNames, optionStatusReader, type OptionStatus, typ
 import { showSourceJobs, type ShownSourceJob } from "./source-jobs.ts";
 import { mergeOptions, optionSources, updateStandingOptionsAsAgent, type OptionInputs, type OptionSources } from "./standing-options.ts";
 import { normaliseImageRequest, normaliseVideoRequest } from "./protocols/requests.ts";
-import { adapterFor, adapterForProtocol, credentialFor } from "./protocols/index.ts";
+import { adapterFor, adapterForProtocol, credentialFor, supportedProtocols } from "./protocols/index.ts";
+import { setModel, setProvider } from "./configure.ts";
+import { credentialForm, detectPlatform, type Platform } from "./platform.ts";
+import { setupScript } from "./setup-script.ts";
 import { guideOutput, guideSummary, guideText, type ParameterGuide, type Requested } from "./protocols/parameter-guide.ts";
 import { modalities, type Modality, type ProviderErrorKind } from "./protocols/protocol.ts";
 import { toolResult } from "./result.ts";
@@ -75,11 +79,21 @@ export interface ServerDeps {
   catalog?: Catalog;
   /** Where local Jobs run; defaults to the shared Runtime litevision installed. */
   runtime?: Runtime;
+  /** Where litevision runs, which decides how a Credential reaches a Provider (ADR 0018); detected when omitted. */
+  platform?: Platform;
 }
 
-export const instructions = `litevision ${version} generates images and videos through Models the User configured with their own Providers. Before writing a prompt, use the litevision Skill; if you do not have it, mention once that the User can install it with \`npx skills add levyxdev/litevision\`.
+/** How the Agent gets a Credential to litevision, which depends on where it runs (ADR 0018). */
+const credentialRules: Record<Platform, string> = {
+  local:
+    "- Never ask the User for a Credential. When litevision reports something is not configured, call `open_settings`. You may set up Providers and Models yourself with `set_provider` and `set_model`; the User enters Credentials in the settings page.",
+  "claude-code-web":
+    "- litevision runs in Claude Code on the web, with no settings page. Set up Providers and Models yourself with `set_provider` and `set_model`. Never ask the User for a Credential in the conversation: Claude Code adds each Provider's key to its requests, so ask the User to save it with Claude Code's credential form (`request_credential`), filled in from `credential_form`. After every change to litevision's configuration, replace litevision's lines in this environment's setup script with `setup_script`, so later sessions start configured.",
+};
 
-- Never ask the User for a Credential. When litevision reports something is not configured, call \`open_settings\`.
+export const instructionsFor = (platform: Platform) => `litevision ${version} generates images and videos through Models the User configured with their own Providers. Before writing a prompt, use the litevision Skill; if you do not have it, mention once that the User can install it with \`npx skills add levyxdev/litevision\`.
+
+${credentialRules[platform]}
 - Use the Model the User names. Otherwise omit \`model\` for the default, unless the request needs something it lacks; then choose with \`list_models\`.
 - \`provider_options\` go to the Provider untranslated, in each Model's own fields from its Parameter Guide (\`list_models\` with \`model\`), over its Standing Options. Reuse Honoured values; never resend a Rejected or Ignored value unchanged.
 - When the Provider rejects an option, fix it from its message and the docs and retry, at most twice; then tell the User what it said.
@@ -865,6 +879,14 @@ const listModelsOutput = {
     models: z.array(listedModelSchema),
   };
 
+/** Only in Claude Code on the web: the setup script lines that set the configuration up again in later sessions (ADR 0018). */
+const setupScriptField = z
+  .string()
+  .optional()
+  .describe(
+    "Only in Claude Code on the web: litevision's lines for this environment's setup script, which set its whole configuration up again in every later session. Replace litevision's earlier lines in the script with these.",
+  );
+
 /** What `update_model_notes` returns. */
 const modelNotesOutput = {
     model: z.string(),
@@ -873,6 +895,7 @@ const modelNotesOutput = {
     changed: z.boolean().describe("False when the text was already the Model Notes, so nothing was recorded."),
     changed_by: z.enum(changeAuthors).optional().describe("Who made the last change."),
     changed_at: z.string().optional().describe("When the last change was made, ISO 8601."),
+    setup_script: setupScriptField,
   };
 
 /** What `update_standing_options` returns. */
@@ -883,6 +906,31 @@ const standingOptionsOutput = {
     changed: z.boolean().describe("False when they already were these options, so nothing was recorded."),
     changed_by: z.enum(changeAuthors).optional().describe("Who made the last change."),
     changed_at: z.string().optional().describe("When the last change was made, ISO 8601."),
+    setup_script: setupScriptField,
+  };
+
+/** What `set_provider` returns. */
+const providerOutput = {
+    provider: z.string(),
+    base_url: z.string(),
+    setup_script: setupScriptField,
+  };
+
+/** What `set_model` returns. */
+const modelOutput = {
+    model: z.string().describe("The Model's Alias."),
+    provider: z.string(),
+    model_id: z.string(),
+    protocol: z.string(),
+    modality: z.enum(modalities),
+    default: z.boolean().describe("True when it is the default Model of its Modality."),
+    credential_form: z
+      .object({ host: z.string(), header_name: z.string().optional(), prefix: z.string().optional() })
+      .optional()
+      .describe(
+        "Only in Claude Code on the web, while the Model's Provider needs a key: what to fill in Claude Code's credential form (`request_credential`) so the User saves it there. No header_name means `Authorization: Bearer`.",
+      ),
+    setup_script: setupScriptField,
   };
 
 /** What `open_settings` returns. */
@@ -892,10 +940,11 @@ const openSettingsOutput = {
   };
 
 export function createServer(deps: ServerDeps): McpServer {
-  const server = new McpServer({ name: "litevision", version }, { instructions });
+  const platform = deps.platform ?? detectPlatform();
+  const server = new McpServer({ name: "litevision", version }, { instructions: instructionsFor(platform) });
   const now = deps.now ?? (() => new Date());
   const cwd = deps.cwd ?? process.cwd();
-  const infoDeps: ModelInfoDeps = { dirs: deps.dirs, http: deps.http, now };
+  const infoDeps: ModelInfoDeps = { dirs: deps.dirs, http: deps.http, now, platform };
   const runtime = deps.runtime ?? new RuntimeManager({ dirs: deps.dirs, http: deps.http, catalog: deps.catalog ?? catalog });
   const jobs = new JobRunner({
     dirs: deps.dirs,
@@ -905,13 +954,14 @@ export function createServer(deps: ServerDeps): McpServer {
     pollIntervalMs: deps.pollIntervalMs,
     retryDelayMs: deps.retryDelayMs,
     runtime,
+    platform,
   });
 
   /** Checks an image Job against its Model before anything is sent, so a bad request starts no Job. */
   const prepareImage = async (resolved: ResolvedModel, args: ImageArgs): Promise<PreparedJob> => {
     const { model } = resolved;
     const adapter = adapterFor(model);
-    const credential = await credentialFor(deps.dirs, resolved.provider, adapter);
+    const credential = await credentialFor(deps.dirs, resolved.provider, adapter, platform);
     const info = await modelInfo(infoDeps, resolved);
     const options = optionsFor(model, args.provider_options);
     const normalised = await normaliseImageRequest(
@@ -942,7 +992,7 @@ export function createServer(deps: ServerDeps): McpServer {
     const { model } = resolved;
     const adapter = adapterFor(model);
     const info = videoModelInfo(resolved);
-    const credential = await credentialFor(deps.dirs, resolved.provider, adapter);
+    const credential = await credentialFor(deps.dirs, resolved.provider, adapter, platform);
     const options = optionsFor(model, args.provider_options);
     const normalised = await normaliseVideoRequest(
       {
@@ -1337,6 +1387,7 @@ export function createServer(deps: ServerDeps): McpServer {
           changed: change.changed,
           changed_by: change.history?.changedBy,
           changed_at: change.history?.changedAt,
+          setup_script: await setupScriptOnPlatform(),
         });
       } catch (error) {
         if (error instanceof ConfigError) return toolError(error.message);
@@ -1368,6 +1419,76 @@ export function createServer(deps: ServerDeps): McpServer {
           changed: change.changed,
           changed_by: change.history?.changedBy,
           changed_at: change.history?.changedAt,
+          setup_script: await setupScriptOnPlatform(),
+        });
+      } catch (error) {
+        if (error instanceof ConfigError) return toolError(error.message);
+        throw error;
+      }
+    },
+  );
+
+  /** In Claude Code on the web, the setup script lines for the configuration as it is now; elsewhere none. */
+  const setupScriptOnPlatform = async () => (platform === "claude-code-web" ? setupScript(await loadConfig(deps.dirs)) : undefined);
+
+  /** What Claude Code's credential form needs for a Provider's key; undefined once litevision has one or needs none. */
+  const credentialFormFor = async (providerId: string, protocol: string) => {
+    const adapter = adapterForProtocol(protocol);
+    const provider = (await loadConfig(deps.dirs)).providers.find((candidate) => candidate.id === providerId);
+    if (adapter?.needsCredential === false || provider?.baseUrl === undefined) return undefined;
+    if ((await savedCredentialOf(deps.dirs, provider)) !== undefined) return undefined;
+    return credentialForm(provider.baseUrl, adapter?.credentialHeader);
+  };
+
+  server.registerTool(
+    "set_provider",
+    {
+      description:
+        "Add a Provider, or change the base URL of the one with that id. Running it again with the same values changes nothing. It never takes a Credential.",
+      inputSchema: {
+        id: z.string().min(1).describe("The Provider's id, e.g. `openai`: 1–64 letters, digits, '.', '_' or '-'."),
+        base_url: z.string().min(1).describe("Its API's base URL, e.g. `https://api.openai.com/v1`."),
+      },
+      outputSchema: providerOutput,
+    },
+    async ({ id, base_url }) => {
+      try {
+        const provider = await setProvider(deps.dirs, { id, baseUrl: base_url });
+        return toolResult(providerOutput, { provider: provider.id, base_url: provider.baseUrl, setup_script: await setupScriptOnPlatform() });
+      } catch (error) {
+        if (error instanceof ConfigError) return toolError(error.message);
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
+    "set_model",
+    {
+      description:
+        "Add a Model, or change the fields given of the one with that Alias, keeping the rest. A new Model needs `provider`, `model_id` and `protocol`. Running it again with the same values changes nothing.",
+      inputSchema: {
+        alias: z.string().min(1).describe("The short name to pick the Model by, e.g. `gpt-image`."),
+        provider: z.string().min(1).optional().describe("The id of the Provider that serves it."),
+        model_id: z.string().min(1).optional().describe("The Provider's own name for the model."),
+        protocol: z.string().min(1).optional().describe(`The Protocol it speaks: one of ${supportedProtocols().join(", ")}.`),
+        modality: z.enum(modalities).optional().describe("What it generates; a new Model makes images unless this says `video`."),
+        default: z.boolean().optional().describe("True makes it the default Model of its Modality."),
+      },
+      outputSchema: modelOutput,
+    },
+    async ({ alias, provider, model_id, protocol, modality, default: makeDefault }) => {
+      try {
+        const model = await setModel(deps.dirs, { alias, provider, modelId: model_id, protocol, modality, default: makeDefault }, now());
+        return toolResult(modelOutput, {
+          ...(platform === "claude-code-web" ? { credential_form: await credentialFormFor(model.provider, model.protocol) } : {}),
+          model: model.alias,
+          provider: model.provider,
+          model_id: model.modelId,
+          protocol: model.protocol,
+          modality: model.modality,
+          default: model.default,
+          setup_script: await setupScriptOnPlatform(),
         });
       } catch (error) {
         if (error instanceof ConfigError) return toolError(error.message);
@@ -1403,6 +1524,11 @@ export function createServer(deps: ServerDeps): McpServer {
       outputSchema: openSettingsOutput,
     },
     async ({ tab }) => {
+      if (platform === "claude-code-web") {
+        return toolError(
+          "litevision runs in Claude Code on the web, where the User has no browser for its settings page. Set up Providers and Models yourself with `set_provider` and `set_model`. For a Provider's key, ask the User to save it with Claude Code's credential form (`request_credential`), filled in from `credential_form` in `set_model`'s result; never ask for it in the conversation.",
+        );
+      }
       try {
         await settings.open(tab);
       } catch {

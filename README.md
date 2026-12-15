@@ -77,6 +77,27 @@ litevision starts its `sd-server` when a local Job needs it and shares it betwee
 
 The page also shows the Job history, with the images and videos and any Ratings you gave, and lets you rate a Job or one of its results. Each Model shows its Option Statuses read-only: what litevision has learned about the `provider_options` values sent to it.
 
+### Without the settings page
+
+Your Agent can also add and change Providers and Models itself, with `set_provider` and `set_model`; you still enter each Credential in the settings page. In a terminal, the same is:
+
+```bash
+npx -y litevision provider set openai --base-url https://api.openai.com/v1
+npx -y litevision model set gpt-image --provider openai --model-id gpt-image-1 --protocol openai-images --default
+```
+
+`model set` also takes `--modality video`, `--notes` and `--standing-options '{"quality":"high"}'`. Each command adds what is missing or changes what is there, so running it again changes nothing.
+
+### Claude Code on the web
+
+A Claude Code on the web session has no browser for the settings page, so there litevision leaves each API key to Claude Code (ADR 0018), and it never passes through the conversation:
+
+1. Your Agent asks which Provider you use, and sets the Provider and its Models up itself.
+2. It opens Claude Code's own form for the key, with the Provider's host already filled in. You type the key there; Claude Code adds it to litevision's requests to that host, and neither the Agent nor litevision sees it.
+3. It writes litevision's configuration, Model Notes and Standing Options included, into the environment's setup script as `litevision` commands. You approve that once, and every later session starts configured; it rewrites the script whenever the configuration changes.
+
+The Job history, Ratings and Option Statuses of a web session end with it.
+
 ## Tools
 
 | Tool | What it does |
@@ -92,7 +113,9 @@ The page also shows the Job history, with the images and videos and any Ratings 
 | `update_model_notes` | Replaces a Model's Notes, only with text you agreed to. You can undo it in the settings page. |
 | `update_standing_options` | Replaces a Model's Standing Options, only with ones you agreed to. You can undo it in the settings page. |
 | `delete_jobs` | Deletes Jobs for good, when you ask: their records, Ratings, Picks and saved files, by Job, by Comparison or all at once. Your reference images are never deleted, a file you changed since is left, and a Job still running is left alone until it ends or is cancelled; one whose session ended before it finished can be deleted. What litevision learnt about each Model's options is kept. You can also delete in the settings page's Job history. |
-| `open_settings` | Opens the settings page, on its Providers, Models or Job history tab when the Agent names one. |
+| `set_provider` | Adds a Provider, or changes its base URL. It never takes a Credential. |
+| `set_model` | Adds a Model, or changes the fields given, and can make it the default Model of its Modality. In Claude Code on the web, it also says what Claude Code's credential form needs for the Provider's key. |
+| `open_settings` | Opens the settings page, on its Providers, Models or Job history tab when the Agent names one. In Claude Code on the web, it opens nothing and points the Agent at `set_provider`, `set_model` and Claude Code's credential form. |
 
 ## Option Status
 

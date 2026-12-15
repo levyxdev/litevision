@@ -6,6 +6,7 @@ import { serialised, writeFileAtomic } from "./config-store.ts";
 import type { Dirs } from "./dirs.ts";
 import type { HttpTransport } from "./http.ts";
 import { adapterFor, credentialFor } from "./protocols/index.ts";
+import type { Platform } from "./platform.ts";
 import type { ParameterGuide } from "./protocols/parameter-guide.ts";
 import type { ProviderModelInfo } from "./protocols/protocol.ts";
 
@@ -20,6 +21,8 @@ export interface ModelInfoDeps {
   now: () => Date;
   /** How long to wait for the Provider before falling back; defaults to {@link defaultModelInfoTimeoutMs}. */
   timeoutMs?: number;
+  /** Where litevision runs, which decides how a Credential reaches a Provider (ADR 0018). Defaults to `local`. */
+  platform?: Platform;
 }
 
 export interface ModelInfo {
@@ -91,7 +94,7 @@ export async function modelInfo(deps: ModelInfoDeps, resolved: ResolvedModel, op
   let entry = fresh && !options.refresh ? cached : undefined;
 
   if (entry === undefined) {
-    const credential = await credentialFor(deps.dirs, resolved.provider, adapter).catch((error: unknown) => {
+    const credential = await credentialFor(deps.dirs, resolved.provider, adapter, deps.platform).catch((error: unknown) => {
       if (error instanceof ConfigError) return undefined;
       throw error;
     });
