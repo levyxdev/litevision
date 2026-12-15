@@ -19,7 +19,7 @@ One place litevision sends Jobs to: a base URL, plus a Credential where the Prov
 _Avoid_: Endpoint, vendor, relay (a relay is just a Provider)
 
 **Credential**:
-The secret a Provider needs, usually an API key. The User enters it; the Agent never sees it.
+The secret a Provider needs, usually an API key. The User enters it, in the settings page or in their Agent platform, which then adds it to the Provider's requests itself; the Agent never sees it.
 _Avoid_: Token, secret
 
 **Runtime**:
