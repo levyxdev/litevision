@@ -29,15 +29,21 @@ const interactionSchema = z.object({
   errors: z.array(z.object({ code: z.string().optional(), message: z.string().optional() })).optional(),
 });
 
-/** The Interactions API's `{ error: { code, message } }`, and Google's older `{ error: { code, message, status, details } }`. */
-const errorSchema = z.object({
-  error: z.object({
-    code: z.union([z.string(), z.number()]).optional(),
-    message: z.string().optional(),
-    status: z.string().optional(),
-    details: z.array(z.object({ reason: z.string().optional() })).optional(),
+/**
+ * The Interactions API's `{ error: { code, message } }`, and Google's older `{ error: { code, message, status, details } }`.
+ * `/interactions` answers a key it does not accept with the older shape wrapped in an array, which this unwraps.
+ */
+const errorSchema = z.preprocess(
+  (body) => (Array.isArray(body) && body.length === 1 ? body[0] : body),
+  z.object({
+    error: z.object({
+      code: z.union([z.string(), z.number()]).optional(),
+      message: z.string().optional(),
+      status: z.string().optional(),
+      details: z.array(z.object({ reason: z.string().optional() })).optional(),
+    }),
   }),
-});
+);
 
 /** Codes Gemini gives when policy or safety blocked the output (https://ai.google.dev/gemini-api/docs/api-errors). */
 const blockedCodes = new Set([

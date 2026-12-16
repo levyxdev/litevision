@@ -107,7 +107,6 @@ describe("in Claude Code on the web", () => {
 
   test("reports a refused key as one the platform did not add, with what its credential form needs, never as one to paste", async () => {
     const refused = () => Response.json({ error: { message: "Incorrect API key provided.", type: "invalid_request_error", code: "invalid_api_key" } }, { status: 401 });
-    const geminiRefused = () => Response.json({ error: { code: 400, message: "API key not valid.", status: "INVALID_ARGUMENT" } }, { status: 400 });
     harness = await startHarness({
       claudeCodeWeb: true,
       config: {
@@ -117,7 +116,7 @@ describe("in Claude Code on the web", () => {
           { alias: "nano-banana", provider: "gemini", modelId: "gemini-3.1-flash-image", protocol: "gemini" },
         ],
       },
-      routes: { [generationsUrl]: refused, [`POST ${gemini}/interactions`]: geminiRefused },
+      routes: { [generationsUrl]: refused, [`POST ${gemini}/interactions`]: recorded("gemini/api-key-invalid-interactions.json", 400) },
     });
 
     const openai = await call("generate_image", { prompt: "a fox", model: "gpt-image" });
@@ -129,6 +128,7 @@ describe("in Claude Code on the web", () => {
     expect(textOf(openai)).toContain("Incorrect API key provided.");
 
     const google = await call("generate_image", { prompt: "a fox", model: "nano-banana" });
+    expect(textOf(google)).toContain("Claude Code did not add a valid key");
     expect(textOf(google)).toContain("host generativelanguage.googleapis.com, header x-goog-api-key with no prefix");
   });
 

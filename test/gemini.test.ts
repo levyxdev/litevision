@@ -260,6 +260,7 @@ describe("Gemini errors", () => {
   const cases = [
     { fixture: "authentication.json", status: 401, kind: "auth", says: "rejected the Credential", detail: "API key not valid" },
     { fixture: "api-key-invalid.json", status: 400, kind: "auth", says: "rejected the Credential", detail: "API key not valid" },
+    { fixture: "api-key-invalid-interactions.json", status: 400, kind: "auth", says: "rejected the Credential", detail: "API key not valid" },
     { fixture: "permission-denied.json", status: 403, kind: "auth", says: "rejected the Credential", detail: "does not have permission" },
     { fixture: "payment-required.json", status: 402, kind: "balance", says: "insufficient balance or quota", detail: "credit balance is depleted" },
     { fixture: "quota-exceeded.json", status: 429, kind: "balance", says: "insufficient balance or quota", detail: "daily quota" },
