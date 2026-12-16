@@ -8,23 +8,23 @@ import { isLocalModel, localProviderId } from "./local/provider.ts";
  */
 
 /** The longest line Claude Code accepts in a setup script, in bytes. */
-export const maxLineBytes = 200;
+const maxLineBytes = 200;
 
 /**
  * How the setup script runs litevision, as the MCP server is run. A failed command never stops the session: Claude
  * Code does not start one whose setup script failed.
  */
-const runner = `litevision() { npx -y litevision@latest "$@" || echo "litevision setup failed: $1 $2 $3" >&2; }`;
+const litevisionFunction = `litevision() { npx -y litevision@latest "$@" || echo "litevision setup failed: $1 $2 $3" >&2; }`;
 
 /** Marks litevision's lines, so the Agent can find and replace them in a script that does other things too. */
-export const setupScriptStart = "# litevision configuration: replace these lines with litevision's latest setup_script";
-export const setupScriptEnd = "# end of litevision configuration";
+const setupScriptStart = "# litevision configuration: replace these lines with litevision's latest setup_script";
+const setupScriptEnd = "# end of litevision configuration";
 
 export function setupScript(config: Config): string {
-  const lines = [setupScriptStart, runner];
+  const lines = [setupScriptStart, litevisionFunction];
   for (const provider of config.providers) {
     if (provider.id === localProviderId || provider.baseUrl === undefined) continue;
-    lines.push(...command(["provider", "set", value(provider.id), "--base-url", value(provider.baseUrl)]));
+    lines.push(...command(["provider", "set", userValue(provider.id), "--base-url", userValue(provider.baseUrl)]));
   }
   for (const model of config.models) {
     if (isLocalModel(model)) continue;
@@ -33,21 +33,21 @@ export function setupScript(config: Config): string {
       ...command([
         "model",
         "set",
-        value(model.alias),
+        userValue(model.alias),
         "--provider",
-        value(model.provider),
+        userValue(model.provider),
         "--model-id",
-        value(model.modelId),
+        userValue(model.modelId),
         "--protocol",
-        value(model.protocol),
+        userValue(model.protocol),
         "--modality",
         model.modality,
         ...(isDefault ? ["--default"] : []),
       ]),
     );
-    if (model.notes) lines.push(...command(["model", "set", value(model.alias), "--notes", value(model.notes)]));
+    if (model.notes) lines.push(...command(["model", "set", userValue(model.alias), "--notes", userValue(model.notes)]));
     if (model.standingOptions && Object.keys(model.standingOptions).length > 0) {
-      lines.push(...command(["model", "set", value(model.alias), "--standing-options", value(JSON.stringify(model.standingOptions))]));
+      lines.push(...command(["model", "set", userValue(model.alias), "--standing-options", userValue(JSON.stringify(model.standingOptions))]));
     }
   }
   lines.push(setupScriptEnd);
@@ -55,17 +55,17 @@ export function setupScript(config: Config): string {
 }
 
 /** An argument the User chose, quoted for the shell; anything else is a word litevision wrote. */
-interface Value {
+interface UserValue {
   value: string;
 }
-const value = (text: string): Value => ({ value: text });
-type Arg = string | Value;
+const userValue = (text: string): UserValue => ({ value: text });
+type Word = string | UserValue;
 
 /**
  * One litevision command, in lines of at most {@link maxLineBytes}. A value too long for its line is built up first in
  * a shell variable, a piece per line, and the command passes the variable.
  */
-function command(args: Arg[]): string[] {
+function command(args: Word[]): string[] {
   const before: string[] = [];
   const words = args.map((arg) => (typeof arg === "string" ? arg : quote(arg.value)));
   const line = () => `litevision ${words.join(" ")}`;
@@ -77,7 +77,7 @@ function command(args: Arg[]): string[] {
     }, undefined);
     if (longest === undefined) break;
     const name = `litevision_value${++variables}`;
-    before.push(...assignInPieces(name, (args[longest] as Value).value));
+    before.push(...assignInPieces(name, (args[longest] as UserValue).value));
     words[longest] = `"$${name}"`;
   }
   return [...before, line()];

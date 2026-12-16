@@ -9,7 +9,7 @@ import {
   modelNotesMaxLength,
   needsSettings,
   changeAuthors,
-  savedCredentialOf,
+  settingsHint,
   resolveModel,
   type Config,
   type Model,
@@ -49,7 +49,7 @@ import { mergeOptions, optionSources, updateStandingOptionsAsAgent, type OptionI
 import { normaliseImageRequest, normaliseVideoRequest } from "./protocols/requests.ts";
 import { adapterFor, adapterForProtocol, credentialFor, supportedProtocols } from "./protocols/index.ts";
 import { setModel, setProvider } from "./configure.ts";
-import { credentialForm, detectPlatform, type Platform } from "./platform.ts";
+import { credentialForm, detectPlatform, setupOnTheWeb, type Platform } from "./platform.ts";
 import { setupScript } from "./setup-script.ts";
 import { guideOutput, guideSummary, guideText, type ParameterGuide, type Requested } from "./protocols/parameter-guide.ts";
 import { modalities, type Modality, type ProviderErrorKind } from "./protocols/protocol.ts";
@@ -88,7 +88,7 @@ const credentialRules: Record<Platform, string> = {
   local:
     "- Never ask the User for a Credential. When litevision reports something is not configured, call `open_settings`. You may set up Providers and Models yourself with `set_provider` and `set_model`; the User enters Credentials in the settings page.",
   "claude-code-web":
-    "- litevision runs in Claude Code on the web, with no settings page. Set up Providers and Models yourself with `set_provider` and `set_model`. Never ask the User for a Credential in the conversation: Claude Code adds each Provider's key to its requests, so ask the User to save it with Claude Code's credential form (`request_credential`), filled in from `credential_form`. After every change to litevision's configuration, replace litevision's lines in this environment's setup script with `setup_script`, so later sessions start configured.",
+    `- ${setupOnTheWeb} When \`set_model\` returns \`credential_form\`, fill the form in from it: its host, and its header_name and prefix where it has them (without them, the key goes in \`Authorization: Bearer\`). After every change to litevision's configuration, replace litevision's lines in this environment's setup script with \`setup_script\`, so later sessions start configured; if the whole script would then pass the 100 lines Claude Code accepts, tell the User instead.`,
 };
 
 export const instructionsFor = (platform: Platform) => `litevision ${version} generates images and videos through Models the User configured with their own Providers. Before writing a prompt, use the litevision Skill; if you do not have it, mention once that the User can install it with \`npx skills add levyxdev/litevision\`.
@@ -665,6 +665,27 @@ function jobOutput(job: JobState) {
   };
 }
 
+/** What follows a configuration problem in Claude Code on the web, where there is no settings page (ADR 0018). */
+const configurationToolsHint = "Fix it with `set_provider` and `set_model`. Never ask the User for an API key or any other Credential in the conversation.";
+
+/**
+ * In Claude Code on the web, every tool's result points at the configuration tools wherever a configuration problem
+ * would send the Agent to the settings page. Neither hint holds a character JSON escapes, so a result's text and its
+ * structured content still match (ADR 0017).
+ */
+function pointAtConfigurationTools(server: McpServer): void {
+  const register = server.registerTool.bind(server) as (name: string, config: unknown, handler: (...args: unknown[]) => Promise<unknown>) => unknown;
+  (server as { registerTool: unknown }).registerTool = (name: string, config: unknown, handler: (...args: unknown[]) => Promise<unknown>) =>
+    register(name, config, async (...args) => withoutSettingsHint(await handler(...args)));
+}
+
+function withoutSettingsHint(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll(settingsHint, configurationToolsHint);
+  if (Array.isArray(value)) return value.map(withoutSettingsHint);
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withoutSettingsHint(inner)]));
+  return value;
+}
+
 function toolError(text: string) {
   return { content: [{ type: "text" as const, text }], isError: true };
 }
@@ -884,7 +905,7 @@ const setupScriptField = z
   .string()
   .optional()
   .describe(
-    "Only in Claude Code on the web: litevision's lines for this environment's setup script, which set its whole configuration up again in every later session. Replace litevision's earlier lines in the script with these.",
+    "Only in Claude Code on the web: litevision's lines for this environment's setup script, which set its whole configuration up again in a later session.",
   );
 
 /** What `update_model_notes` returns. */
@@ -927,9 +948,7 @@ const modelOutput = {
     credential_form: z
       .object({ host: z.string(), header_name: z.string().optional(), prefix: z.string().optional() })
       .optional()
-      .describe(
-        "Only in Claude Code on the web, while the Model's Provider needs a key: what to fill in Claude Code's credential form (`request_credential`) so the User saves it there. No header_name means `Authorization: Bearer`.",
-      ),
+      .describe("Only in Claude Code on the web, when this call added its Provider's first Model: what Claude Code's credential form needs to save the Provider's key."),
     setup_script: setupScriptField,
   };
 
@@ -942,6 +961,7 @@ const openSettingsOutput = {
 export function createServer(deps: ServerDeps): McpServer {
   const platform = deps.platform ?? detectPlatform();
   const server = new McpServer({ name: "litevision", version }, { instructions: instructionsFor(platform) });
+  if (platform === "claude-code-web") pointAtConfigurationTools(server);
   const now = deps.now ?? (() => new Date());
   const cwd = deps.cwd ?? process.cwd();
   const infoDeps: ModelInfoDeps = { dirs: deps.dirs, http: deps.http, now, platform };
@@ -1431,13 +1451,23 @@ export function createServer(deps: ServerDeps): McpServer {
   /** In Claude Code on the web, the setup script lines for the configuration as it is now; elsewhere none. */
   const setupScriptOnPlatform = async () => (platform === "claude-code-web" ? setupScript(await loadConfig(deps.dirs)) : undefined);
 
-  /** What Claude Code's credential form needs for a Provider's key; undefined once litevision has one or needs none. */
+  /**
+   * In Claude Code on the web, what its credential form needs for the key of a Provider that just got its first Model,
+   * in the form's own field names; undefined for a Provider that needs none.
+   */
   const credentialFormFor = async (providerId: string, protocol: string) => {
     const adapter = adapterForProtocol(protocol);
     const provider = (await loadConfig(deps.dirs)).providers.find((candidate) => candidate.id === providerId);
     if (adapter?.needsCredential === false || provider?.baseUrl === undefined) return undefined;
-    if ((await savedCredentialOf(deps.dirs, provider)) !== undefined) return undefined;
-    return credentialForm(provider.baseUrl, adapter?.credentialHeader);
+    const { host, header } = credentialForm(provider.baseUrl, adapter?.credentialHeader);
+    return { host, ...(header === undefined ? {} : { header_name: header.name, ...(header.prefix === undefined ? {} : { prefix: header.prefix }) }) };
+  };
+
+  /** Whether a Model with this Alias on this Provider would be the Provider's first. */
+  const firstModelOf = async (providerId: string | undefined, alias: string) => {
+    if (providerId === undefined) return false;
+    const { models } = await loadConfig(deps.dirs);
+    return !models.some((model) => model.provider === providerId || model.alias === alias);
   };
 
   server.registerTool(
@@ -1479,9 +1509,10 @@ export function createServer(deps: ServerDeps): McpServer {
     },
     async ({ alias, provider, model_id, protocol, modality, default: makeDefault }) => {
       try {
+        const askForKey = platform === "claude-code-web" && (await firstModelOf(provider, alias));
         const model = await setModel(deps.dirs, { alias, provider, modelId: model_id, protocol, modality, default: makeDefault }, now());
         return toolResult(modelOutput, {
-          ...(platform === "claude-code-web" ? { credential_form: await credentialFormFor(model.provider, model.protocol) } : {}),
+          ...(askForKey ? { credential_form: await credentialFormFor(model.provider, model.protocol) } : {}),
           model: model.alias,
           provider: model.provider,
           model_id: model.modelId,
@@ -1524,11 +1555,7 @@ export function createServer(deps: ServerDeps): McpServer {
       outputSchema: openSettingsOutput,
     },
     async ({ tab }) => {
-      if (platform === "claude-code-web") {
-        return toolError(
-          "litevision runs in Claude Code on the web, where the User has no browser for its settings page. Set up Providers and Models yourself with `set_provider` and `set_model`. For a Provider's key, ask the User to save it with Claude Code's credential form (`request_credential`), filled in from `credential_form` in `set_model`'s result; never ask for it in the conversation.",
-        );
-      }
+      if (platform === "claude-code-web") return toolError(setupOnTheWeb);
       try {
         await settings.open(tab);
       } catch {

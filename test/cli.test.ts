@@ -20,3 +20,36 @@ describe("parseCommand", () => {
     expect(result.kind === "exit" && result.output).toContain("Unknown command: nope");
   });
 });
+
+describe("provider set and model set", () => {
+  test("read a Provider and a Model with every field", () => {
+    expect(parseCommand(["provider", "set", "openai", "--base-url", "https://api.openai.com/v1"])).toEqual({
+      kind: "provider",
+      setting: { id: "openai", baseUrl: "https://api.openai.com/v1" },
+    });
+    expect(
+      parseCommand(["model", "set", "wan", "--provider", "together", "--model-id", "Wan-AI/wan2.7-t2v", "--protocol", "together", "--modality", "video", "--default", "--notes", "slow", "--standing-options", '{"generate_audio":true}']),
+    ).toEqual({
+      kind: "model",
+      setting: { alias: "wan", provider: "together", modelId: "Wan-AI/wan2.7-t2v", protocol: "together", modality: "video", default: true, notes: "slow", standingOptions: { generate_audio: true } },
+    });
+  });
+
+  test("refuse what they cannot read, saying what is wrong", () => {
+    const refusals: Array<[string[], string]> = [
+      [["provider", "set", "openai"], "--base-url"],
+      [["provider", "add", "openai"], "Unknown provider command: add"],
+      [["model", "set"], "Name the Model's Alias"],
+      [["model", "set", "gpt-image", "--size", "1024"], "Unknown option for model set: --size"],
+      [["model", "set", "gpt-image", "--provider"], "--provider needs a value."],
+      [["model", "set", "gpt-image", "--modality", "gif"], "--modality is image or video."],
+      [["model", "set", "gpt-image", "--standing-options", "[1]"], "--standing-options takes a JSON object."],
+      [["model", "set", "gpt-image", "--standing-options", "{"], "--standing-options takes a JSON object."],
+    ];
+    for (const [argv, problem] of refusals) {
+      const result = parseCommand(argv);
+      expect(result).toMatchObject({ kind: "exit", code: 1 });
+      expect(result.kind === "exit" && result.output).toContain(problem);
+    }
+  });
+});

@@ -14,7 +14,7 @@ import type { Requested } from "./protocols/parameter-guide.ts";
 import type { NormalisedRequest, NormalisedVideoRequest } from "./protocols/requests.ts";
 import { providerError, providerLabel, providerSaid } from "./protocols/errors.ts";
 import { adapterForProtocol, credentialFor } from "./protocols/index.ts";
-import { credentialForm, refusedOnPlatformMessage, type Platform } from "./platform.ts";
+import { refusedKeyReason, type Platform } from "./platform.ts";
 import { checkResult, mismatchOf } from "./result-check.ts";
 import { contentHash, findSourceJobs } from "./source-jobs.ts";
 import type { OptionInputs } from "./standing-options.ts";
@@ -563,11 +563,7 @@ export class JobRunner {
       }
       const kind = error instanceof ProviderError ? error.kind : "other";
       const reported = (error as Error).message;
-      const message = safe(
-        kind === "auth" && this.deps.platform === "claude-code-web" && adapter.needsCredential !== false
-          ? refusedOnPlatformMessage(base.provider, credentialForm(target.baseUrl, adapter.credentialHeader), providerSaid(reported))
-          : reported,
-      );
+      const message = safe(kind === "auth" ? refusedKeyReason(this.deps.platform ?? "local", adapter, target, reported, providerSaid(reported)) : reported);
       const options = error instanceof ProviderError ? error.options : [];
       await this.append(base, "failed", { error: { kind, message, ...(options.length === 0 ? {} : { options: [...options] }) } });
       throw new JobFailedError(base.id, kind, message);

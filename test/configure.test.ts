@@ -44,16 +44,16 @@ describe("set_provider and set_model", () => {
       },
     });
 
-    await call("set_provider", { id: "openai", base_url: "https://relay.example.com/v1" });
+    await call("set_provider", { id: "openai", base_url: "https://images.example.com/v1" });
     const changed = await call("set_model", { alias: "gpt-image", model_id: "gpt-image-2" });
     expect(changed.structuredContent).toEqual({ model: "gpt-image", provider: "openai", model_id: "gpt-image-2", protocol: "openai-images", modality: "image", default: false });
     const once = await storedConfig(harness);
 
-    await call("set_provider", { id: "openai", base_url: "https://relay.example.com/v1" });
+    await call("set_provider", { id: "openai", base_url: "https://images.example.com/v1" });
     await call("set_model", { alias: "gpt-image", model_id: "gpt-image-2" });
     expect(await storedConfig(harness)).toEqual(once);
     expect(once).toEqual({
-      providers: [{ id: "openai", baseUrl: "https://relay.example.com/v1" }],
+      providers: [{ id: "openai", baseUrl: "https://images.example.com/v1" }],
       models: [{ alias: "gpt-image", provider: "openai", modelId: "gpt-image-2", protocol: "openai-images", notes: "cheap", standingOptions: { quality: "low" } }],
     });
   });
@@ -74,9 +74,10 @@ describe("set_provider and set_model", () => {
 describe("in Claude Code on the web", () => {
   const gemini = "https://generativelanguage.googleapis.com/v1beta";
 
-  test("sends a placeholder for the platform to replace, in the header of each Model's Protocol, and saves no Credential", async () => {
+  test("sends a placeholder for the platform to replace, in the header of each Model's Protocol, even over a Credential saved in litevision", async () => {
     harness = await startHarness({
       claudeCodeWeb: true,
+      credentials: { openai: { apiKey } },
       routes: { [generationsUrl]: recorded("openai/generations.json"), [`POST ${gemini}/interactions`]: recorded("gemini/interaction.json") },
     });
     await call("set_provider", { id: "openai", base_url: "https://api.openai.com/v1" });
@@ -90,7 +91,18 @@ describe("in Claude Code on the web", () => {
     const [openai, google] = harness.requests.filter((request) => request.method === "POST");
     expect(openai!.headers.get("authorization")).toBe("Bearer litevision-placeholder");
     expect(google!.headers.get("x-goog-api-key")).toBe("litevision-placeholder");
-    expect(await Bun.file(join(harness.dirs.home, "credentials.json")).exists()).toBe(false);
+    expect(JSON.parse(await readFile(join(harness.dirs.home, "credentials.json"), "utf8"))).toEqual({ openai: { apiKey } });
+  });
+
+  test("with nothing configured, points the Agent at the configuration tools, never at the settings page or the conversation", async () => {
+    harness = await startHarness({ claudeCodeWeb: true });
+    for (const result of [await call("list_models", {}), await call("generate_image", { prompt: "a fox" })]) {
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain("configured yet");
+      expect(textOf(result)).toContain("`set_provider`");
+      expect(textOf(result)).not.toContain("open_settings");
+      expect(textOf(result)).not.toContain("browser");
+    }
   });
 
   test("reports a refused key as one the platform did not add, with what its credential form needs, never as one to paste", async () => {
@@ -120,18 +132,23 @@ describe("in Claude Code on the web", () => {
     expect(textOf(google)).toContain("host generativelanguage.googleapis.com, header x-goog-api-key with no prefix");
   });
 
-  test("set_model tells the Agent what Claude Code's credential form needs, until a key is saved in litevision", async () => {
-    harness = await startHarness({ claudeCodeWeb: true, credentials: { saved: { apiKey } } });
+  test("set_model tells the Agent what Claude Code's credential form needs when it adds a Provider's first Model, and only then", async () => {
+    harness = await startHarness({ claudeCodeWeb: true });
     await call("set_provider", { id: "openai", base_url: "https://api.openai.com/v1" });
     await call("set_provider", { id: "gemini", base_url: gemini });
-    await call("set_provider", { id: "saved", base_url: "https://relay.example.com/v1" });
 
     const openai = await call("set_model", { alias: "gpt-image", provider: "openai", model_id: "gpt-image-1", protocol: "openai-images" });
-    expect(openai.structuredContent).toMatchObject({ credential_form: { host: "api.openai.com" } });
+    expect((openai.structuredContent as Record<string, unknown>).credential_form).toEqual({ host: "api.openai.com" });
     const google = await call("set_model", { alias: "nano-banana", provider: "gemini", model_id: "gemini-3.1-flash-image", protocol: "gemini" });
-    expect(google.structuredContent).toMatchObject({ credential_form: { host: "generativelanguage.googleapis.com", header_name: "x-goog-api-key" } });
-    const relay = await call("set_model", { alias: "relay", provider: "saved", model_id: "gpt-image-1", protocol: "openai-images" });
-    expect(relay.structuredContent).not.toHaveProperty("credential_form");
+    expect((google.structuredContent as Record<string, unknown>).credential_form).toEqual({ host: "generativelanguage.googleapis.com", header_name: "x-goog-api-key" });
+
+    for (const later of [
+      await call("set_model", { alias: "gpt-image-hd", provider: "openai", model_id: "gpt-image-2", protocol: "openai-images" }),
+      await call("set_model", { alias: "gpt-image", model_id: "gpt-image-1.5" }),
+    ]) {
+      expect(later.isError).toBeFalsy();
+      expect(later.structuredContent).not.toHaveProperty("credential_form");
+    }
   });
 
   test("open_settings opens no browser, and points the Agent at the configuration tools and the platform's credential form", async () => {

@@ -6,7 +6,7 @@ import { addProvider, addProviderInput, listProviders, SettingsError, updateProv
 
 /**
  * Setting up Providers and Models outside the settings page, for the Agent's tools and the CLI (ADR 0018). Each call
- * adds what is missing or changes what is there, so running it again changes nothing. A Credential is never taken
+ * adds subject is missing or changes subject is there, so running it again changes nothing. A Credential is never taken
  * here: the User enters it in the settings page, or the Agent platform adds it to requests.
  */
 
@@ -18,7 +18,7 @@ export interface ProviderSetting {
 /** Adds a Provider, or changes the base URL of the one with that id. */
 export async function setProvider(dirs: Dirs, input: ProviderSetting): Promise<ProviderView> {
   return asConfigErrors(async () => {
-    const { id, baseUrl } = parsed(addProviderInput.omit({ credential: true }), input);
+    const { id, baseUrl } = validated(addProviderInput.omit({ credential: true }), input);
     const exists = (await listProviders(dirs)).some((provider) => provider.id === id);
     return exists ? updateProvider(dirs, id, { baseUrl }) : addProvider(dirs, { id, baseUrl });
   });
@@ -45,11 +45,11 @@ export async function setModel(dirs: Dirs, input: ModelSetting, at: Date): Promi
     let model: ModelView;
     if (exists) {
       const { alias, ...changes } = fields;
-      model = await updateModel(dirs, alias, parsed(updateModelInput.omit({ alias: true }), changes), at);
+      model = await updateModel(dirs, alias, validated(updateModelInput.omit({ alias: true }), changes), at);
     } else {
       const missing = (["provider", "modelId", "protocol"] as const).filter((key) => fields[key] === undefined);
       if (missing.length > 0) throw new ConfigError(`A new Model needs ${missing.map(fieldName).join(", ")}.`);
-      model = await addModel(dirs, parsed(addModelInput, fields), at);
+      model = await addModel(dirs, validated(addModelInput, fields), at);
     }
     if (makeDefault === true && !model.default) {
       await setDefaultModel(dirs, model.modality, model.alias);
@@ -61,7 +61,7 @@ export async function setModel(dirs: Dirs, input: ModelSetting, at: Date): Promi
 
 const fieldName = (key: "provider" | "modelId" | "protocol") => ({ provider: "provider", modelId: "model_id", protocol: "protocol" })[key];
 
-function parsed<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
+function validated<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
   const result = schema.safeParse(value);
   if (!result.success) throw new ConfigError(result.error.issues.map((issue) => issue.message).join(" "));
   return result.data;
@@ -89,46 +89,46 @@ const modelFlags: Record<string, keyof ModelSetting> = {
   "--standing-options": "standingOptions",
 };
 
-/** Reads `provider set <id> --base-url <url>` or `model set <alias> [flags]`; a string is what is wrong. */
-export function parseConfigure(what: "provider" | "model", [action, name, ...flags]: string[]): ConfigureCommand | string {
-  if (action !== "set") return `Unknown ${what} command: ${action ?? "(none)"}`;
-  if (name === undefined || name.startsWith("-")) return `Name the ${what === "provider" ? "Provider" : "Model's Alias"} to set.`;
+/** Reads `provider set <id> --base-url <url>` or `model set <alias> [flags]`; a string is subject is wrong. */
+export function parseConfigure(subject: "provider" | "model", [action, name, ...flags]: string[]): ConfigureCommand | string {
+  if (action !== "set") return `Unknown ${subject} command: ${action ?? "(none)"}`;
+  if (name === undefined || name.startsWith("-")) return `Name the ${subject === "provider" ? "Provider" : "Model's Alias"} to set.`;
   const values: Record<string, string> = {};
   let makeDefault = false;
   for (let index = 0; index < flags.length; index++) {
     const flag = flags[index]!;
-    if (what === "model" && flag === "--default") {
+    if (subject === "model" && flag === "--default") {
       makeDefault = true;
       continue;
     }
-    const known = what === "provider" ? flag === "--base-url" : flag in modelFlags;
-    if (!known) return `Unknown option for ${what} set: ${flag}`;
-    const given = flags[++index];
-    if (given === undefined) return `${flag} needs a value.`;
-    values[flag] = given;
+    const isKnownFlag = subject === "provider" ? flag === "--base-url" : flag in modelFlags;
+    if (!isKnownFlag) return `Unknown option for ${subject} set: ${flag}`;
+    const flagValue = flags[++index];
+    if (flagValue === undefined) return `${flag} needs a value.`;
+    values[flag] = flagValue;
   }
-  if (what === "provider") {
+  if (subject === "provider") {
     const baseUrl = values["--base-url"];
     if (baseUrl === undefined) return "Give the Provider's --base-url.";
     return { kind: "provider", setting: { id: name, baseUrl } };
   }
   const setting: ModelSetting = { alias: name, ...(makeDefault ? { default: true } : {}) };
-  for (const [flag, given] of Object.entries(values)) {
+  for (const [flag, flagValue] of Object.entries(values)) {
     const key = modelFlags[flag]!;
     if (key === "standingOptions") {
       let options: unknown;
       try {
-        options = JSON.parse(given);
+        options = JSON.parse(flagValue);
       } catch {
         return "--standing-options takes a JSON object.";
       }
       if (typeof options !== "object" || options === null || Array.isArray(options)) return "--standing-options takes a JSON object.";
       setting.standingOptions = options as Record<string, unknown>;
     } else if (key === "modality") {
-      if (given !== "image" && given !== "video") return "--modality is image or video.";
-      setting.modality = given;
+      if (flagValue !== "image" && flagValue !== "video") return "--modality is image or video.";
+      setting.modality = flagValue;
     } else {
-      (setting as unknown as Record<string, string>)[key] = given;
+      (setting as unknown as Record<string, string>)[key] = flagValue;
     }
   }
   return { kind: "model", setting };

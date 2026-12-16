@@ -1,4 +1,4 @@
-import { ConfigError, requireCredential, savedCredentialOf, type Model, type Provider } from "../config.ts";
+import { ConfigError, requireCredential, type Model, type Provider } from "../config.ts";
 import type { Dirs } from "../dirs.ts";
 import { credentialPlaceholder, type Platform } from "../platform.ts";
 import { apimart } from "./apimart.ts";
@@ -40,11 +40,11 @@ export function adapterFor(model: Model): ProtocolAdapter {
 
 /**
  * The Credential a Job on `provider` sends through `adapter`: empty for a Protocol that needs none. In Claude Code on
- * the web, a Provider with none saved gets a placeholder, which the platform replaces with the key (ADR 0018).
+ * the web it is a placeholder, which the platform replaces with the key the User saved there (ADR 0018).
  */
 export async function credentialFor(dirs: Dirs, provider: Provider, adapter: ProtocolAdapter, platform: Platform = "local"): Promise<string> {
   if (adapter.needsCredential === false) return "";
-  if (platform === "claude-code-web") return (await savedCredentialOf(dirs, provider)) ?? credentialPlaceholder;
+  if (platform === "claude-code-web") return credentialPlaceholder;
   return requireCredential(dirs, provider);
 }
 
