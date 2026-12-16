@@ -65,6 +65,18 @@ describe("the tool descriptions", () => {
     expect(parameter("generate_video", "name")).not.toContain(".png");
   });
 
+  test("set_provider names each preset Provider with its base URL and the Protocol its Models speak, and what to do for any other", async () => {
+    const { providerPresets } = await import("../src/settings/providers.ts");
+    const { tool } = await tools();
+    const description = tool("set_provider").description!;
+    for (const preset of providerPresets) {
+      const line = description.split("\n").find((candidate) => candidate.includes(`\`${preset.id}\``));
+      expect(line, preset.id).toContain(preset.baseUrl);
+      expect(line, preset.id).toContain(`\`${preset.protocol}\``);
+    }
+    expect(description).toContain("`openai-images`");
+  });
+
   test("generate_comparison's `output_path` says how a relative path resolves", async () => {
     const { parameter } = await tools();
     expect(parameter("generate_comparison", "output_path")).toContain("Relative paths");

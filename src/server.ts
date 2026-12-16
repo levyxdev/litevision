@@ -56,6 +56,7 @@ import { modalities, type Modality, type ProviderErrorKind } from "./protocols/p
 import { toolResult } from "./result.ts";
 import { openInBrowser, type OpenBrowser } from "./settings/browser.ts";
 import { settingsOpener, settingsTabs } from "./settings/opener.ts";
+import { providerPresets } from "./settings/providers.ts";
 import { defaultSettingsIdleMs } from "./settings/server.ts";
 import { version } from "../package.json";
 
@@ -930,6 +931,18 @@ const standingOptionsOutput = {
     setup_script: setupScriptField,
   };
 
+/**
+ * `set_provider`'s description, with the Providers the settings page offers as presets, so the Agent can offer the
+ * User the same choice and set the base URL and Protocol right: in Claude Code on the web, the base URL's host is
+ * where the User saves the key (ADR 0018).
+ */
+const setProviderDescription = [
+  "Add a Provider, or change the base URL of the one with that id. Running it again with the same values changes nothing. It never takes a Credential.",
+  "The Providers litevision knows, by id, base URL and the Protocol their Models speak:",
+  ...providerPresets.map((preset) => `- \`${preset.id}\` (${preset.label}): ${preset.baseUrl}, \`${preset.protocol}\``),
+  "Any other OpenAI-compatible image API, such as a relay, takes its own base URL, and its Models speak `openai-images`.",
+].join("\n");
+
 /** What `set_provider` returns. */
 const providerOutput = {
     provider: z.string(),
@@ -1473,8 +1486,7 @@ export function createServer(deps: ServerDeps): McpServer {
   server.registerTool(
     "set_provider",
     {
-      description:
-        "Add a Provider, or change the base URL of the one with that id. Running it again with the same values changes nothing. It never takes a Credential.",
+      description: setProviderDescription,
       inputSchema: {
         id: z.string().min(1).describe("The Provider's id, e.g. `openai`: 1–64 letters, digits, '.', '_' or '-'."),
         base_url: z.string().min(1).describe("Its API's base URL, e.g. `https://api.openai.com/v1`."),

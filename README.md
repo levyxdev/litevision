@@ -113,7 +113,7 @@ The Job history, Ratings and Option Statuses of a web session end with it.
 | `update_model_notes` | Replaces a Model's Notes, only with text you agreed to. You can undo it in the settings page. |
 | `update_standing_options` | Replaces a Model's Standing Options, only with ones you agreed to. You can undo it in the settings page. |
 | `delete_jobs` | Deletes Jobs for good, when you ask: their records, Ratings, Picks and saved files, by Job, by Comparison or all at once. Your reference images are never deleted, a file you changed since is left, and a Job still running is left alone until it ends or is cancelled; one whose session ended before it finished can be deleted. What litevision learnt about each Model's options is kept. You can also delete in the settings page's Job history. |
-| `set_provider` | Adds a Provider, or changes its base URL. It never takes a Credential. |
+| `set_provider` | Adds a Provider, or changes its base URL. It never takes a Credential. Its description names the Providers litevision knows, with their base URLs and Protocols. |
 | `set_model` | Adds a Model, or changes the fields given, and can make it the default Model of its Modality. In Claude Code on the web, it also says what Claude Code's credential form needs for the Provider's key. |
 | `open_settings` | Opens the settings page, on its Providers, Models or Job history tab when the Agent names one. In Claude Code on the web, it opens nothing and points the Agent at `set_provider`, `set_model` and Claude Code's credential form. |
 
