@@ -50,7 +50,7 @@ _Avoid_: Capabilities (they suggest limits litevision enforces), parameter schem
 
 **Job**:
 One generation request sent to one Model, from submission until its results are saved locally. Every generation is a Job, even when the Provider answers immediately. A Job still running when the litevision session running it ended is _interrupted_: `get_job` picks it up again where the Provider allows, and it can be deleted.
-_Avoid_: Task (APIMart's word for its own server-side job), request, run
+_Avoid_: Task (what APIMart and APIMODELS call their own server-side job), request, run
 
 **Result**:
 One image or video file a Job saved. A Job may have several, numbered from 1.
