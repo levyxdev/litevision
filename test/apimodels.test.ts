@@ -196,6 +196,28 @@ describe("generate_image with the apimodels Protocol", () => {
     expect(sentTo(imagesUrl)).toHaveLength(1);
   });
 
+  test("an image Job resumed after a restart still says why it has fewer images than asked for", async () => {
+    let submitted = 0;
+    let open = false;
+    const gate: Route = (request) => recorded(open ? "apimodels/task-completed.json" : "apimodels/task-processing.json")(request);
+    harness = await startHarness({
+      ...apimodelsSetup({
+        [imagesUrl]: (request) => (submitted++ === 0 ? recorded("apimodels/submitted.json")(request) : recorded("apimodels/insufficient-credits.json", 402)(request)),
+        [imageTaskUrl()]: gate,
+      }),
+      waitLimitMs: 40,
+    });
+    const started = ok(await generate({ n: 2 }));
+    expect(started.status).toBe("running");
+
+    await harness.restart();
+    open = true;
+    const done = ok(await call("get_job", { job_id: started.job_id }));
+    expect(done.files).toHaveLength(1);
+    expect(done.shortfall).toContain("1 of 2");
+    expect(done.shortfall).toContain("Insufficient credits");
+  });
+
   test("provider_options may not set async, which keeps every request a task", async () => {
     harness = await startHarness(apimodelsSetup());
     const result = await generate({ provider_options: { async: false, size: "1024x1024" } });

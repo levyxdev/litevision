@@ -47,7 +47,13 @@ const taskSchema = z.object({
   }),
 });
 
-const resumeSchema = z.object({ taskIds: z.array(z.string()).min(1) });
+const errorKinds = ["auth", "balance", "refusal", "rate_limit", "unsupported", "rejected_option", "cancelled", "other"] as const satisfies readonly ProviderErrorKind[];
+/** An image Job's handle also keeps how many tasks it asked for and why some were never submitted, so a resumed Job reports the same shortfall. */
+const resumeSchema = z.object({
+  taskIds: z.array(z.string()).min(1),
+  requested: z.number().int().positive().optional(),
+  submissionFailure: z.object({ kind: z.enum(errorKinds), message: z.string() }).optional(),
+});
 
 const videoResumeSchema = z.object({ taskId: z.string().min(1) });
 
@@ -238,7 +244,18 @@ function waitForImages(
   submissionFailure?: Error,
 ): SubmittedJob {
   return {
-    resumeHandle: { taskIds },
+    resumeHandle: {
+      taskIds,
+      ...(requested === taskIds.length ? {} : { requested }),
+      ...(submissionFailure === undefined
+        ? {}
+        : {
+            submissionFailure: {
+              kind: submissionFailure instanceof ProviderError ? submissionFailure.kind : "other",
+              message: submissionFailure.message,
+            },
+          }),
+    },
     async wait(): Promise<JobImages> {
       const settled = await Promise.allSettled(taskIds.map((taskId) => pollTask(imagePath, taskId, target, http, context)));
       const abandoned = settled.find((outcome) => outcome.status === "rejected" && !(outcome.reason instanceof ProviderError));
@@ -363,7 +380,9 @@ export const apimodels: ProtocolAdapter = {
   resume(handle, target, http, context) {
     const parsed = resumeSchema.safeParse(handle);
     if (!parsed.success) throw providerError("other", target.providerId, "the Job history holds no task ids to pick the Job up from.");
-    return waitForImages(parsed.data.taskIds, target, http, context);
+    const { taskIds, requested, submissionFailure } = parsed.data;
+    const failure = submissionFailure === undefined ? undefined : new ProviderError(submissionFailure.kind, submissionFailure.message);
+    return waitForImages(taskIds, target, http, context, requested, failure);
   },
 
   /** The model list is public, so the balance is what checks the Credential. */
