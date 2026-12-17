@@ -2,6 +2,31 @@
   "object": "list",
   "data": [
     {
+      "id": "muse-image",
+      "object": "model",
+      "created": 1793360147,
+      "owned_by": "apimodels",
+      "modality": "image",
+      "endpoint": "/v1/images/generations",
+      "aliases": [
+        "muse-image-1.0"
+      ],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/muse-image",
+      "pricing_url": "https://apimodels.app/models/muse-image",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_image",
+        "from": 0.02,
+        "tiers": [
+          {
+            "key": "default",
+            "price": 0.02
+          }
+        ]
+      }
+    },
+    {
       "id": "ai-lipsync",
       "object": "model",
       "created": 1783351875,

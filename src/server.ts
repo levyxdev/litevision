@@ -41,7 +41,7 @@ import type { HttpTransport } from "./http.ts";
 import { JobFailedError, JobRunner, type JobState, type StartOptions } from "./jobs.ts";
 import { catalog, type Catalog } from "./local/catalog.ts";
 import { RuntimeManager, type Runtime } from "./local/runtime.ts";
-import { modelInfo, videoModelInfo, type ModelInfoDeps } from "./model-info.ts";
+import { modelInfo, type ModelInfoDeps } from "./model-info.ts";
 import { updateNotesAsAgent } from "./model-notes.ts";
 import { byStatus, optionStatusNames, optionStatusReader, type OptionStatus, type OptionStatusName, type StatusedModel } from "./option-status.ts";
 import { showSourceJobs, type ShownSourceJob } from "./source-jobs.ts";
@@ -272,20 +272,12 @@ async function listedModel(
   try {
     const provider = config.providers.find((candidate) => candidate.id === model.provider);
     if (provider === undefined) throw needsSettings(`Model "${model.alias}" refers to Provider "${model.provider}", which is not configured.`);
-    if (model.modality === "video") {
-      const info = videoModelInfo({ model, provider });
-      described = {
-        docsUrl: info.docsUrl,
-        ...(info.guide === undefined ? {} : { guide: info.guide }),
-      };
-    } else {
-      const info = await modelInfo(deps, { model, provider });
-      described = {
-        docsUrl: info.docsUrl,
-        ...(info.parameterSchema === undefined ? {} : { parameterSchema: info.parameterSchema }),
-        ...(info.guide === undefined ? {} : { guide: info.guide }),
-      };
-    }
+    const info = await modelInfo(deps, { model, provider });
+    described = {
+      docsUrl: info.docsUrl,
+      ...(info.parameterSchema === undefined ? {} : { parameterSchema: info.parameterSchema }),
+      ...(info.guide === undefined ? {} : { guide: info.guide }),
+    };
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     return { ...base, problem: error.message };
@@ -504,7 +496,7 @@ async function jobDocs(
   const modality = job.modality ?? "image";
   const guide = adapter.parameterGuide?.(job.modelId, modality);
   let known: ParameterKnowledge = { docsUrl: adapter.docsUrl(job.modelId, modality), ...(guide === undefined ? {} : { guide }) };
-  const provider = modality === "image" ? (await loadConfig(deps.dirs).catch(() => undefined))?.providers.find((candidate) => candidate.id === job.provider) : undefined;
+  const provider = (await loadConfig(deps.dirs).catch(() => undefined))?.providers.find((candidate) => candidate.id === job.provider);
   if (provider !== undefined) {
     const model = { alias: job.model, provider: job.provider, modelId: job.modelId, protocol: job.protocol, modality };
     known = await modelInfo(deps, { model, provider });
@@ -1027,7 +1019,7 @@ export function createServer(deps: ServerDeps): McpServer {
   const prepareVideo = async (resolved: ResolvedModel, args: VideoArgs): Promise<PreparedJob> => {
     const { model } = resolved;
     const adapter = adapterFor(model);
-    const info = videoModelInfo(resolved);
+    const info = await modelInfo(infoDeps, resolved);
     const credential = await credentialFor(deps.dirs, resolved.provider, adapter, platform);
     const options = optionsFor(model, args.provider_options);
     const normalised = await normaliseVideoRequest(

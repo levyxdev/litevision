@@ -33,25 +33,6 @@ export interface ModelInfo {
   guide?: ParameterGuide;
 }
 
-/** What litevision knows about one video Model: its built-in Parameter Guide, since no Provider describes its video Models yet. */
-export interface VideoModelInfo {
-  docsUrl: string;
-  guide?: ParameterGuide;
-}
-
-/** Everything known about a video Model. Throws a ConfigError when its Protocol makes no videos. */
-export function videoModelInfo({ model }: ResolvedModel): VideoModelInfo {
-  const adapter = adapterFor(model);
-  if (adapter.submitVideo === undefined) {
-    throw new ConfigError(`Model "${model.alias}" is a video Model, but its Protocol "${model.protocol}" makes no videos in litevision.`);
-  }
-  const guide = adapter.parameterGuide?.(model.modelId, "video");
-  return {
-    docsUrl: adapter.docsUrl(model.modelId, "video"),
-    ...(guide === undefined ? {} : { guide }),
-  };
-}
-
 /** A day: Providers change their Models rarely, and the settings page refreshes whenever the User touches one. */
 export const modelInfoTtlMs = 24 * 60 * 60 * 1000;
 
@@ -62,6 +43,8 @@ const entrySchema = z.object({
   fetchedAt: z.string(),
   /** Omitted when the Provider had nothing to say about the model id. */
   parameterSchema: z.unknown().optional(),
+  /** The Model's own docs page, where the Provider named one. */
+  docsUrl: z.string().optional(),
 });
 
 type CacheEntry = z.infer<typeof entrySchema>;
@@ -75,14 +58,20 @@ function cacheKey({ model, provider }: ResolvedModel): string {
 }
 
 /**
- * Everything known about a Model. Asks the Provider when the cached answer is missing or older than a day, or when
- * `refresh` is set; when the Provider cannot be asked, falls back to the cached answer, then to the built-in one.
+ * Everything known about a Model, of either Modality. Asks the Provider when the cached answer is missing or older than
+ * a day, or when `refresh` is set; when the Provider cannot be asked, falls back to the cached answer, then to the
+ * built-in one. Throws a ConfigError for a video Model whose Protocol makes no videos.
  */
 export async function modelInfo(deps: ModelInfoDeps, resolved: ResolvedModel, options: { refresh?: boolean } = {}): Promise<ModelInfo> {
-  const adapter = adapterFor(resolved.model);
-  const guide = adapter.parameterGuide?.(resolved.model.modelId, "image");
+  const { model } = resolved;
+  const adapter = adapterFor(model);
+  const modality = model.modality ?? "image";
+  if (modality === "video" && adapter.submitVideo === undefined) {
+    throw new ConfigError(`Model "${model.alias}" is a video Model, but its Protocol "${model.protocol}" makes no videos in litevision.`);
+  }
+  const guide = adapter.parameterGuide?.(model.modelId, modality);
   const builtIn: ModelInfo = {
-    docsUrl: adapter.docsUrl(resolved.model.modelId, "image"),
+    docsUrl: adapter.docsUrl(model.modelId, modality),
     ...(guide === undefined ? {} : { guide }),
   };
   const fetchModelInfo = adapter.fetchModelInfo;
@@ -120,8 +109,12 @@ export async function modelInfo(deps: ModelInfoDeps, resolved: ResolvedModel, op
     }
   }
 
-  if (entry?.parameterSchema === undefined) return builtIn;
-  return { ...builtIn, parameterSchema: entry.parameterSchema };
+  // A Parameter Guide's page is about the Model's family; without one, the Provider's own page beats a generic index.
+  return {
+    ...builtIn,
+    ...(entry?.docsUrl === undefined || guide !== undefined ? {} : { docsUrl: entry.docsUrl }),
+    ...(entry?.parameterSchema === undefined ? {} : { parameterSchema: entry.parameterSchema }),
+  };
 }
 
 /** Asks the Provider again about the Model with this Alias, e.g. after the User added it. Never fails. */
@@ -148,7 +141,11 @@ async function refreshMatching(deps: ModelInfoDeps, wanted: (resolved: ResolvedM
 }
 
 function toEntry(info: ProviderModelInfo | undefined, now: Date): CacheEntry {
-  return { fetchedAt: now.toISOString(), ...(info?.parameterSchema === undefined ? {} : { parameterSchema: info.parameterSchema }) };
+  return {
+    fetchedAt: now.toISOString(),
+    ...(info?.parameterSchema === undefined ? {} : { parameterSchema: info.parameterSchema }),
+    ...(info?.docsUrl === undefined ? {} : { docsUrl: info.docsUrl }),
+  };
 }
 
 async function readCache(dirs: Dirs): Promise<Record<string, CacheEntry>> {

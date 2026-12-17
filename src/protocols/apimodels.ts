@@ -262,7 +262,9 @@ function waitForImages(
 }
 
 const modelListSchema = z.object({
-  data: z.array(z.object({ id: z.string(), modality: z.string().optional(), docs_url: z.string().nullish() })),
+  data: z.array(
+    z.object({ id: z.string(), aliases: z.array(z.string()).nullish(), modality: z.string().optional(), docs_url: z.string().nullish() }),
+  ),
 });
 
 const balanceSchema = z.object({ data: z.object({ balance: z.number(), currency: z.string().optional() }) });
@@ -294,6 +296,17 @@ async function fetchModelIds(target: ProviderTarget, http: HttpTransport): Promi
 }
 
 export const apimodels: ProtocolAdapter = {
+  /** The public model list names each model's own docs page, but not its parameters. */
+  async fetchModelInfo(target, http) {
+    const response = await http(`${baseUrlOf(target)}/models`, { headers: headers(target.credential) });
+    if (!response.ok) throw await errorOf(response, target.providerId);
+    const parsed = modelListSchema.safeParse(await response.json().catch(() => undefined));
+    if (!parsed.success) throw providerError("other", target.providerId, "its model list could not be read.");
+    const wanted = target.modelId.toLowerCase();
+    const model = parsed.data.data.find((entry) => [entry.id, ...(entry.aliases ?? [])].some((id) => id.toLowerCase() === wanted));
+    return model?.docs_url == null ? undefined : { docsUrl: model.docs_url };
+  },
+
   parameterGuide: (modelId, modality) => apimodelsGuide(modelId, modality),
 
   // APIMODELS has an image docs index but none for video.

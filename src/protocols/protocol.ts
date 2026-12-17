@@ -157,6 +157,8 @@ export type ModelIdsResult =
 export interface ProviderModelInfo {
   /** The Provider's own description of the Model's request parameters (usually JSON Schema), shown to the Agent as is. */
   parameterSchema?: unknown;
+  /** The Model's own docs page, where the Provider names one: the docs link of a Model with no Parameter Guide. */
+  docsUrl?: string;
 }
 
 /** The code that speaks one Protocol (ADR 0002). */
@@ -183,8 +185,9 @@ export interface ProtocolAdapter {
    */
   cancel?(handle: ResumeHandle, target: ModelTarget, http: HttpTransport): Promise<void>;
   /**
-   * Asks the Provider to describe one Model's parameters; its answer wins over the built-in Parameter Guide (ADR 0010).
-   * Optional. Resolves to undefined when the Provider knows nothing about the model id; a failure is thrown.
+   * Asks the Provider to describe one Model, of either Modality; its parameter schema wins over the built-in Parameter
+   * Guide (ADR 0010). Optional. Resolves to undefined when the Provider knows nothing about the model id; a failure is
+   * thrown.
    */
   fetchModelInfo?(target: ModelTarget, http: HttpTransport): Promise<ProviderModelInfo | undefined>;
   /**

@@ -286,3 +286,37 @@ describe("generate_video with the apimodels Protocol", () => {
     expect(sentTo(videoTaskUrl())).toHaveLength(0);
   });
 });
+
+describe("the docs link list_models and a rejection give for an APIMODELS Model", () => {
+  const modelsUrl = `GET ${base}/models`;
+  const docsOf = async (alias: string) => {
+    const result = await call("list_models", { model: alias });
+    return ok(result).models[0].docs_url as string;
+  };
+  const withModel = (model: Record<string, unknown>, routes: HarnessOptions["routes"] = {}): HarnessOptions => {
+    const setup = apimodelsSetup({ [modelsUrl]: recorded("apimodels/models.json"), ...routes });
+    const config = setup.config as { models: unknown[] };
+    return { ...setup, config: { ...config, models: [...config.models, model] } };
+  };
+
+  test("a Model with no Parameter Guide gets its own docs page from APIMODELS' live model list, image or video", async () => {
+    harness = await startHarness(withModel({ alias: "muse", provider: "apimodels", modelId: "muse-image", protocol: "apimodels" }));
+    expect(await docsOf("muse")).toBe("https://apimodels.app/docs/muse-image");
+    expect(await docsOf("h3")).toBe("https://apimodels.app/docs/minimax-h3-lite");
+  });
+
+  test("a video Job APIMODELS rejects names the Model's own docs page", async () => {
+    harness = await startHarness(withModel({ alias: "unused", provider: "apimodels", modelId: "muse-image", protocol: "apimodels" }, { [videosUrl]: recorded("apimodels/video-too-many-references.json", 400) }));
+    const result = await video();
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("https://apimodels.app/docs/minimax-h3-lite");
+  });
+
+  test("a Model with a Parameter Guide keeps its guide's page, and an unreachable list falls back to the docs index", async () => {
+    harness = await startHarness(withModel({ alias: "gpt2", provider: "apimodels", modelId: "gpt-image-2", protocol: "apimodels" }));
+    expect(await docsOf("gpt2")).toBe("https://apimodels.app/docs/gpt-image-2");
+    await harness.close();
+    harness = await startHarness(apimodelsSetup({ [modelsUrl]: () => new Response("down", { status: 503 }) }));
+    expect(await docsOf("h3")).toBe("https://apimodels.app/docs");
+  });
+});

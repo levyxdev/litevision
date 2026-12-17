@@ -50,7 +50,7 @@ describe("an APIMODELS Provider in the settings page", () => {
 
     expect(response.json()).toMatchObject({
       result: "success",
-      modelIds: ["ai-lipsync", "doubao-seedream-5-5", "gpt-image-2-lite", "grok-imagine-video-1.5-lite", "minimax-h3-lite", "nano-banana-3"],
+      modelIds: ["ai-lipsync", "doubao-seedream-5-5", "gpt-image-2-lite", "grok-imagine-video-1.5-lite", "minimax-h3-lite", "muse-image", "nano-banana-3"],
       modalities: { "gpt-image-2-lite": "image", "minimax-h3-lite": "video", "ai-lipsync": "video" },
     });
   });
