@@ -54,6 +54,7 @@ The page listens on `127.0.0.1` only, behind a one-time token, and shuts down af
    | `venice` | Venice |
    | `apimart` | APIMart |
    | `together` | Together AI, images and videos. Models Together passes through to their makers (FLUX, Google, Qwen, …) work only once you turn on "Passthrough models" in Together's organization settings, which sends your prompts for them to those makers. |
+   | `apimodels` | APIMODELS (apimodels.app), images and videos. Image Models make one image per request, so litevision sends several a few seconds apart: APIMODELS answers an identical request within 5 seconds with the one it already has. Video Models that work from a video or a sound (lip-sync, upscaling) are not supported. |
    | `sdcpp` | Local Models, which only `litevision local install` adds (see below), with no API key or base URL. The model id is a recipe in the Runtime's model folder that names the weight files. |
 
 3. **Pick a default image Model** (and a default video Model) and, optionally, write Model Notes ("photoreal, cheap, bad at Chinese text") so the Agent knows when to choose each one.

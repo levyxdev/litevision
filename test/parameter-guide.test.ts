@@ -277,3 +277,56 @@ describe("list_models: the Parameter Guides of local Models", () => {
     expect(notes).toContain("512");
   });
 });
+
+describe("list_models: Parameter Guide entries for APIMODELS (ADR 0010)", () => {
+  const apimodels = { id: "apimodels", baseUrl: "https://api.apimodels.app/v1" };
+
+  async function guideOf(model: Record<string, unknown>) {
+    harness = await startHarness({ config: { providers: [apimodels], models: [{ alias: "m", provider: "apimodels", protocol: "apimodels", ...model }] }, credentials: { apimodels: { apiKey: "sk-apimodels-0000secret" } } });
+    const result = await harness.client.callTool({ name: "list_models", arguments: { model: "m" } });
+    expect(result.isError).toBeFalsy();
+    return (result.structuredContent as { models: Listed[] }).models[0]!;
+  }
+  const parameter = (guide: GuideOutput, name: string) => guide.parameters.find((candidate) => candidate.name === name)!;
+
+  test("a GPT Image 2 Model's guide gives aspect_ratio and resolution with their prices, and its docs page is the Model's own", async () => {
+    const model = await guideOf({ modelId: "gpt-image-2" });
+    const guide = model.parameter_guide!;
+    expect(guide.family).toBe("GPT Image 2 on APIMODELS");
+    expect(parameter(guide, "aspect_ratio").values).toContain("21:9");
+    expect(parameter(guide, "resolution").price).toContain("$0.05");
+    expect(guide.checked).toBe("2026-12-17");
+    expect(model.docs_url).toBe("https://apimodels.app/docs/gpt-image-2");
+  });
+
+  test("a Nano Banana 3 Model's guide gives num_images, which litevision leaves at one task per image", async () => {
+    const guide = (await guideOf({ modelId: "nano-banana-3" })).parameter_guide!;
+    expect(parameter(guide, "resolution").values).toContain("8K");
+    expect(parameter(guide, "num_images").values).toContain("one task per image");
+  });
+
+  test("a Seedream 5.5 Model's guide gives its 1.5K tier", async () => {
+    const guide = (await guideOf({ modelId: "doubao-seedream-5-5" })).parameter_guide!;
+    expect(parameter(guide, "resolution").values).toContain("1.5K");
+  });
+
+  test("a Kling 4.5 video Model's guide gives duration and resolution with their per-second prices, and says it takes no references", async () => {
+    const model = await guideOf({ modelId: "kling-4.5", modality: "video" });
+    const guide = model.parameter_guide!;
+    expect(parameter(guide, "duration").values).toContain("3–45");
+    expect(parameter(guide, "resolution").price).toContain("per second");
+    expect(JSON.stringify(guide)).toContain("no reference images");
+    expect(model.docs_url).toBe("https://apimodels.app/docs/kling-4-5");
+  });
+
+  test("a Veo 3.1 Lite Model's guide says every clip is 8 seconds", async () => {
+    const guide = (await guideOf({ modelId: "veo-3.1-lite", modality: "video" })).parameter_guide!;
+    expect(JSON.stringify(guide)).toContain("8 seconds");
+  });
+
+  test("a model with no guide links to the image docs index, or for video to the docs home, which has no video index", async () => {
+    expect((await guideOf({ modelId: "muse-image" })).docs_url).toBe("https://apimodels.app/docs/image");
+    await harness?.close();
+    expect((await guideOf({ modelId: "ltx-2.3", modality: "video" })).docs_url).toBe("https://apimodels.app/docs");
+  });
+});

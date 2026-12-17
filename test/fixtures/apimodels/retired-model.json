@@ -1,0 +1,7 @@
+{
+  "code": 410,
+  "msg": "Model gpt-image-2-lite has been retired.",
+  "replacement": "gpt-image-2",
+  "alternatives": ["gpt-image-2.6-flare"],
+  "retired_at": "2026-12-01"
+}

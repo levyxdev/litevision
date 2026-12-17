@@ -107,6 +107,11 @@ export interface JobContext {
    * sets. Rejects when litevision shuts down, like `pause`.
    */
   backoff(retry: number): Promise<void>;
+  /**
+   * Resolves after `ms`, for a wait the Provider itself calls for, such as a gap between two submissions. Rejects when
+   * litevision shuts down, like `pause`.
+   */
+  wait(ms: number): Promise<void>;
 }
 
 /**

@@ -31,6 +31,8 @@ export interface HarnessOptions {
   pollIntervalMs?: number;
   /** The delay before retrying a request the Provider never processed; 1 ms unless a test sets it. */
   retryDelayMs?: number;
+  /** Scales the waits a Protocol asks for itself, such as APIMODELS' gap between submissions; 0.001 unless a test sets it. */
+  waitScale?: number;
   /** What `local install` downloads; its files are served from `routes`. */
   catalog?: Catalog;
   /**
@@ -119,6 +121,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       waitLimitMs: options.waitLimitMs,
       pollIntervalMs: options.pollIntervalMs,
       retryDelayMs: options.retryDelayMs ?? 1,
+      waitScale: options.waitScale ?? 0.001,
       catalog: options.catalog,
       platform: options.claudeCodeWeb === true ? "claude-code-web" : "local",
       ...(options.runtimeAt === undefined ? {} : { runtime: recordedRuntime(options.runtimeAt) }),

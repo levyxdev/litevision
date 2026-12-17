@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { fixture } from "./recorded-http.ts";
+import { startSettingsHarness, type SettingsHarness, type SettingsHarnessOptions } from "./settings-harness.ts";
+
+const apiKey = "sk-apimodels-0000secret0000";
+const balanceUrl = "GET https://api.apimodels.app/v1/balance";
+const modelsUrl = "GET https://api.apimodels.app/v1/models";
+const saved = {
+  config: { providers: [{ id: "apimodels", baseUrl: "https://api.apimodels.app/v1" }], models: [] },
+  credentials: { apimodels: { apiKey } },
+};
+
+let harness: SettingsHarness | undefined;
+afterEach(async () => {
+  await harness?.close();
+  harness = undefined;
+});
+
+async function start(options: SettingsHarnessOptions): Promise<SettingsHarness> {
+  harness = await startSettingsHarness(options);
+  return harness;
+}
+
+describe("an APIMODELS Provider in the settings page", () => {
+  test("test connection checks the Credential with the balance, since the model list needs none", async () => {
+    const h = await start({ ...saved, routes: { [balanceUrl]: fixture("apimodels/balance.json") } });
+    const response = await h.send("POST", "/api/providers/apimodels/test-connection", { body: { protocol: "apimodels" } });
+
+    expect(response.json()).toEqual({ result: "success", message: expect.stringContaining('Provider "apimodels"') });
+    expect(response.json().message).toContain("0.2 USD");
+    expect(h.requests[0]!.url).toBe("https://api.apimodels.app/v1/balance");
+    expect(h.requests[0]!.headers.get("authorization")).toBe(`Bearer ${apiKey}`);
+  });
+
+  test("test connection reports a rejected Credential without revealing it", async () => {
+    const h = await start({
+      ...saved,
+      routes: { [balanceUrl]: () => Response.json({ code: 401, msg: "Invalid or missing API key" }, { status: 401 }) },
+    });
+    const response = await h.send("POST", "/api/providers/apimodels/test-connection", { body: { protocol: "apimodels" } });
+
+    expect(response.json().result).toBe("failure");
+    expect(response.json().message).toContain("Invalid or missing API key");
+    expect(response.text).not.toContain(apiKey);
+  });
+
+  test("lists the image and video models, each with its Modality, and leaves out chat and audio", async () => {
+    const h = await start({ ...saved, routes: { [modelsUrl]: fixture("apimodels/models.json") } });
+    const response = await h.send("POST", "/api/providers/apimodels/model-ids", { body: { protocol: "apimodels" } });
+
+    expect(response.json()).toMatchObject({
+      result: "success",
+      modelIds: ["ai-lipsync", "doubao-seedream-5-5", "gpt-image-2-lite", "grok-imagine-video-1.5-lite", "minimax-h3-lite", "nano-banana-3"],
+      modalities: { "gpt-image-2-lite": "image", "minimax-h3-lite": "video", "ai-lipsync": "video" },
+    });
+  });
+});

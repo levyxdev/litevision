@@ -76,6 +76,8 @@ export interface ServerDeps {
   pollIntervalMs?: number;
   /** The delay before the first retry of a request the Provider never processed; defaults to two seconds. */
   retryDelayMs?: number;
+  /** Scales the waits a Protocol asks for itself; 1 unless tests shorten them. */
+  waitScale?: number;
   /** Where litevision finds the Runtime build it installed; defaults to the pinned catalog. */
   catalog?: Catalog;
   /** Where local Jobs run; defaults to the shared Runtime litevision installed. */
@@ -986,6 +988,7 @@ export function createServer(deps: ServerDeps): McpServer {
     waitLimitMs: deps.waitLimitMs,
     pollIntervalMs: deps.pollIntervalMs,
     retryDelayMs: deps.retryDelayMs,
+    waitScale: deps.waitScale,
     runtime,
     platform,
   });

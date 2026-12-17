@@ -56,6 +56,8 @@ export interface JobRunnerDeps {
   pollIntervalMs?: number;
   /** Defaults to {@link defaultRetryDelayMs}. */
   retryDelayMs?: number;
+  /** Scales the waits a Protocol asks for itself with `wait`; 1 unless tests shorten them. */
+  waitScale?: number;
   /** Where Jobs on a Protocol that runs on the Runtime go, once the machine-wide queue gives them their turn. */
   runtime: Runtime;
   /** Where litevision runs, which decides how a Credential reaches a Provider (ADR 0018). Defaults to `local`. */
@@ -211,11 +213,13 @@ export class JobRunner {
   private readonly waitLimitMs: number;
   private readonly pollIntervalMs: number;
   private readonly retryDelayMs: number;
+  private readonly waitScale: number;
 
   constructor(private readonly deps: JobRunnerDeps) {
     this.waitLimitMs = deps.waitLimitMs ?? defaultWaitLimitMs;
     this.pollIntervalMs = deps.pollIntervalMs ?? defaultPollIntervalMs;
     this.retryDelayMs = deps.retryDelayMs ?? defaultRetryDelayMs;
+    this.waitScale = deps.waitScale ?? 1;
   }
 
   /**
@@ -420,6 +424,7 @@ export class JobRunner {
   private readonly context: JobContext = {
     pause: () => this.sleep(this.pollIntervalMs),
     backoff: (retry) => this.sleep(this.retryDelayMs * 2 ** (retry - 1)),
+    wait: (ms) => this.sleep(ms * this.waitScale),
   };
 
   /** Resolves after `ms`, or rejects with {@link JobAbandoned} when litevision shuts down first. */
@@ -653,6 +658,10 @@ function checkedContext(context: JobContext, check: () => Promise<void>): JobCon
     },
     backoff: async (retry) => {
       await context.backoff(retry);
+      await check();
+    },
+    wait: async (ms) => {
+      await context.wait(ms);
       await check();
     },
   };
