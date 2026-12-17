@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startHarness, type Harness, type HarnessOptions, type Route } from "./harness.ts";
-import { readHistory, readHistoryLines, recorded, svgOfSize, textOf, tinyPng } from "./helpers.ts";
+import { readHistory, readHistoryLines, recorded, sequence, svgOfSize, textOf, tinyPng } from "./helpers.ts";
 
 const apiKey = "sk-apimart-0000secret0000";
 const base = "https://api.apimart.ai/v1";
@@ -14,12 +14,6 @@ const uploadUrl = `POST ${base}/uploads/images`;
 const schemaUrl = (modelId: string) => `GET ${base}/models/${modelId}/schema`;
 
 const png: Route = () => new Response(tinyPng, { headers: { "content-type": "image/png" } });
-
-/** Answers with each fixture in turn, then keeps answering with the last one. */
-function sequence(...names: string[]): Route {
-  let next = 0;
-  return (request) => recorded(names[Math.min(next++, names.length - 1)]!)(request);
-}
 
 /** A task-status route that says "processing" until `release` is called, then answers with `fixture`. */
 function gate(fixture = "apimart/task-completed.json") {
@@ -456,6 +450,26 @@ describe("asynchronous Jobs", () => {
     expect(lines.filter((line) => line.outcome === "completed")).toEqual([
       expect.objectContaining({ id: job_id, files: done.files, cost: 0.15, prompt: "a red fox" }),
     ]);
+  });
+
+  test("get_job still says why a Job has fewer images than asked for after the MCP server restarts", async () => {
+    const task = gate();
+    let submitted = 0;
+    harness = await startHarness(
+      slow(task, {
+        [submitUrl]: (request) =>
+          submitted++ === 0 ? recorded("apimart/submitted.json")(request) : recorded("apimart/insufficient-balance.json", 402)(request),
+      }),
+    );
+    const { job_id } = (await generate(harness, { n: 2 })).structuredContent as unknown as GenerateResult;
+
+    await harness.restart();
+    task.release();
+    const done = (await getJob(harness, job_id)).structuredContent as unknown as GenerateResult;
+
+    expect(done.files).toHaveLength(1);
+    expect(done.shortfall).toContain("1 of 2");
+    expect(done.shortfall).toContain("Insufficient account balance");
   });
 
   test("get_job reports a Job that failed after the wait limit", async () => {

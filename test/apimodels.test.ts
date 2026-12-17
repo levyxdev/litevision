@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startHarness, type Harness, type HarnessOptions, type Route } from "./harness.ts";
-import { jpegOfSize, mp4Of, readHistoryLines, recorded, textOf, tinyPng } from "./helpers.ts";
+import { jpegOfSize, mp4Of, readHistoryLines, recorded, sequence, textOf, tinyPng } from "./helpers.ts";
 
 const apiKey = "sk-apimodels-0000secret0000";
 const base = "https://api.apimodels.app/v1";
@@ -17,12 +17,6 @@ const videoTaskUrl = (id = videoTaskId) => `GET ${base}/video/generations?task_i
 const videoUrl = `https://r2.apimodels.app/videos/${videoTaskId}.mp4`;
 
 const jpeg: Route = () => new Response(new Uint8Array(jpegOfSize(1254, 1254)), { headers: { "content-type": "image/jpeg" } });
-
-/** Answers with each fixture in turn, then keeps answering with the last one. */
-function sequence(...names: string[]): Route {
-  let next = 0;
-  return (request) => recorded(names[Math.min(next++, names.length - 1)]!)(request);
-}
 
 /** One APIMODELS Provider, configured as the preset makes it; `lite` is the default image Model. */
 function apimodelsSetup(routes: HarnessOptions["routes"] = {}): HarnessOptions {

@@ -16,6 +16,7 @@ import {
 import { apimartGuide } from "./guides/apimart.ts";
 import { multipartBody } from "./multipart.ts";
 import { sendToProvider } from "./send.ts";
+import { gatherTaskImages, tasksFromHandle, tasksHandle, tasksHandleSchema, type SubmittedTasks } from "./tasks.ts";
 
 /**
  * APIMart (https://docs.apimart.ai/en): asynchronous. A Job is one or more tasks submitted to `/images/generations`,
@@ -59,7 +60,7 @@ const taskSchema = z.object({
   }),
 });
 
-const resumeSchema = z.object({ taskIds: z.array(z.string()).min(1), svg: z.boolean().optional() });
+const resumeSchema = tasksHandleSchema.extend({ svg: z.boolean().optional() });
 
 /**
  * Whether the request asks for a layered SVG. Its result's `url` then lists the SVG first and a flattened PNG preview
@@ -187,37 +188,11 @@ async function pollTask(taskId: string, svg: boolean, target: ModelTarget, http:
   }
 }
 
-/** Waits for every task of a Job and keeps whatever images came back; only when none did does the Job fail. */
-function waitForTasks(
-  taskIds: string[],
-  svg: boolean,
-  target: ModelTarget,
-  http: HttpTransport,
-  context: JobContext,
-  submissionFailures: Error[] = [],
-): SubmittedJob {
+/** Waits for every task of a Job; see {@link gatherTaskImages}. */
+function waitForTasks(tasks: SubmittedTasks, svg: boolean, target: ModelTarget, http: HttpTransport, context: JobContext): SubmittedJob {
   return {
-    resumeHandle: svg ? { taskIds, svg } : { taskIds },
-    async wait() {
-      const settled = await Promise.allSettled(taskIds.map((taskId) => pollTask(taskId, svg, target, http, context)));
-      const done = settled.flatMap((outcome) => (outcome.status === "fulfilled" ? [outcome.value] : []));
-      const failures = [...submissionFailures, ...settled.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as Error] : []))];
-      // Shutting down abandons the Job, whatever else happened to its tasks.
-      const abandoned = settled.find((outcome) => outcome.status === "rejected" && !(outcome.reason instanceof ProviderError));
-      if (abandoned !== undefined && abandoned.status === "rejected") throw abandoned.reason;
-
-      const images = done.flatMap((result) => result.images);
-      if (images.length === 0) throw failures[0] ?? providerError("other", target.providerId, "it returned no images.");
-      const costs = done.flatMap((result) => (result.cost === undefined ? [] : [result.cost]));
-      const total = taskIds.length + submissionFailures.length;
-      return {
-        images,
-        ...(costs.length === 0 ? {} : { cost: costs.reduce((sum, cost) => sum + cost, 0) }),
-        ...(failures.length === 0
-          ? {}
-          : { shortfall: `${failures.length} of ${total} tasks at ${providerLabel(target.providerId)} failed: ${failures[0]!.message}` }),
-      };
-    },
+    resumeHandle: svg ? { ...tasksHandle(tasks), svg } : tasksHandle(tasks),
+    wait: () => gatherTaskImages(tasks, target.providerId, (taskId) => pollTask(taskId, svg, target, http, context)),
   };
 }
 
@@ -287,13 +262,14 @@ export const apimart: ProtocolAdapter = {
     const taskIds = settled.flatMap((outcome) => (outcome.status === "fulfilled" ? [outcome.value] : []));
     const failures = settled.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as Error] : []));
     if (taskIds.length === 0) throw failures[0]!;
-    return waitForTasks(taskIds, asksForSvg(request.providerOptions), target, http, context, failures);
+    const tasks: SubmittedTasks = { taskIds, requested: settled.length, ...(failures.length === 0 ? {} : { submissionFailure: failures[0] }) };
+    return waitForTasks(tasks, asksForSvg(request.providerOptions), target, http, context);
   },
 
   resume(handle, target, http, context) {
     const parsed = resumeSchema.safeParse(handle);
     if (!parsed.success) throw providerError("other", target.providerId, "the Job history holds no task ids to pick the Job up from.");
-    return waitForTasks(parsed.data.taskIds, parsed.data.svg ?? false, target, http, context);
+    return waitForTasks(tasksFromHandle(parsed.data), parsed.data.svg ?? false, target, http, context);
   },
 
   async testConnection(target, http) {

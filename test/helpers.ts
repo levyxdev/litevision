@@ -11,6 +11,12 @@ export function recorded(name: string, status = 200): Route {
     });
 }
 
+/** Answers with each fixture in turn, then keeps answering with the last one. */
+export function sequence(...names: string[]): Route {
+  let next = 0;
+  return (request) => recorded(names[Math.min(next++, names.length - 1)]!)(request);
+}
+
 export type ToolResult = Awaited<ReturnType<Harness["client"]["callTool"]>>;
 
 export function textOf(result: ToolResult): string {

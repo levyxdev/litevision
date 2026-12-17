@@ -5,7 +5,6 @@ import {
   ProviderError,
   type GeneratedImage,
   type JobContext,
-  type JobImages,
   type Modality,
   type ModelIdsResult,
   type ModelTarget,
@@ -19,6 +18,7 @@ import {
 import { apimodelsGuide } from "./guides/apimodels.ts";
 import { multipartBody } from "./multipart.ts";
 import { sendToProvider } from "./send.ts";
+import { gatherTaskImages, tasksFromHandle, tasksHandle, tasksHandleSchema, type SubmittedTasks } from "./tasks.ts";
 
 /**
  * APIMODELS (https://apimodels.app/docs): asynchronous, for images and videos alike (ADR 0005). A Job is one or more
@@ -47,13 +47,6 @@ const taskSchema = z.object({
   }),
 });
 
-const errorKinds = ["auth", "balance", "refusal", "rate_limit", "unsupported", "rejected_option", "cancelled", "other"] as const satisfies readonly ProviderErrorKind[];
-/** An image Job's handle also keeps how many tasks it asked for and why some were never submitted, so a resumed Job reports the same shortfall. */
-const resumeSchema = z.object({
-  taskIds: z.array(z.string()).min(1),
-  requested: z.number().int().positive().optional(),
-  submissionFailure: z.object({ kind: z.enum(errorKinds), message: z.string() }).optional(),
-});
 
 const videoResumeSchema = z.object({ taskId: z.string().min(1) });
 
@@ -146,7 +139,7 @@ async function submitTasks(
   target: ModelTarget,
   http: HttpTransport,
   context: JobContext,
-): Promise<{ taskIds: string[]; failure?: Error }> {
+): Promise<SubmittedTasks> {
   const taskIds: string[] = [];
   let merges = 0;
   while (taskIds.length < n) {
@@ -156,7 +149,7 @@ async function submitTasks(
       taskId = await submitTask(path, body, options, target, http, context);
     } catch (error) {
       if (taskIds.length === 0 || !(error instanceof ProviderError)) throw error;
-      return { taskIds, failure: error };
+      return { taskIds, requested: n, submissionFailure: error };
     }
     if (!taskIds.includes(taskId)) {
       taskIds.push(taskId);
@@ -164,10 +157,10 @@ async function submitTasks(
       continue;
     }
     if (++merges > maxMerges) {
-      return { taskIds, failure: providerError("other", target.providerId, `it kept answering every new request with task ${taskId}.`) };
+      return { taskIds, requested: n, submissionFailure: providerError("other", target.providerId, `it kept answering every new request with task ${taskId}.`) };
     }
   }
-  return { taskIds };
+  return { taskIds, requested: n };
 }
 
 /**
@@ -224,50 +217,15 @@ function waitForVideo(taskId: string, target: ModelTarget, http: HttpTransport, 
   };
 }
 
-/**
- * Waits for every task of an image Job and keeps whatever images came back; only when none did does the Job fail.
- * `requested` is how many tasks the Job asked for, `submissionFailure` why it has fewer.
- */
-function waitForImages(
-  taskIds: string[],
-  target: ModelTarget,
-  http: HttpTransport,
-  context: JobContext,
-  requested = taskIds.length,
-  submissionFailure?: Error,
-): SubmittedJob {
+/** Waits for every task of an image Job; see {@link gatherTaskImages}. */
+function waitForImages(tasks: SubmittedTasks, target: ModelTarget, http: HttpTransport, context: JobContext): SubmittedJob {
   return {
-    resumeHandle: {
-      taskIds,
-      ...(requested === taskIds.length ? {} : { requested }),
-      ...(submissionFailure === undefined
-        ? {}
-        : {
-            submissionFailure: {
-              kind: submissionFailure instanceof ProviderError ? submissionFailure.kind : "other",
-              message: submissionFailure.message,
-            },
-          }),
-    },
-    async wait(): Promise<JobImages> {
-      const settled = await Promise.allSettled(taskIds.map((taskId) => pollTask(imagePath, taskId, target, http, context)));
-      const abandoned = settled.find((outcome) => outcome.status === "rejected" && !(outcome.reason instanceof ProviderError));
-      if (abandoned !== undefined && abandoned.status === "rejected") throw abandoned.reason;
-      const done = settled.flatMap((outcome) => (outcome.status === "fulfilled" ? [outcome.value] : []));
-      const failures = settled.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as Error] : []));
-      const missing = requested - taskIds.length + failures.length;
-      if (submissionFailure !== undefined) failures.push(submissionFailure);
-      const images = done.flatMap((result) => result.urls.map((url): GeneratedImage => ({ url })));
-      if (images.length === 0) throw failures[0] ?? providerError("other", target.providerId, "it returned no images.");
-      const costs = done.flatMap((result) => (result.cost === undefined ? [] : [result.cost]));
-      return {
-        images,
-        ...(costs.length === 0 ? {} : { cost: costs.reduce((sum, cost) => sum + cost, 0) }),
-        ...(missing === 0
-          ? {}
-          : { shortfall: `${missing} of ${requested} tasks at ${providerLabel(target.providerId)} failed: ${failures[0]!.message}` }),
-      };
-    },
+    resumeHandle: tasksHandle(tasks),
+    wait: () =>
+      gatherTaskImages(tasks, target.providerId, async (taskId) => {
+        const { urls, cost } = await pollTask(imagePath, taskId, target, http, context);
+        return { images: urls.map((url): GeneratedImage => ({ url })), ...(cost === undefined ? {} : { cost }) };
+      }),
   };
 }
 
@@ -339,8 +297,7 @@ export const apimodels: ProtocolAdapter = {
       ...request.providerOptions,
       async: true,
     };
-    const { taskIds, failure } = await submitTasks(request.n, imagePath, body, Object.keys(request.providerOptions), target, http, context);
-    return waitForImages(taskIds, target, http, context, request.n, failure);
+    return waitForImages(await submitTasks(request.n, imagePath, body, Object.keys(request.providerOptions), target, http, context), target, http, context);
   },
 
   reservedVideoOptions: ["model", "prompt", "async", "first_frame_url", "last_frame_url", "reference_image_urls", "images"],
@@ -372,11 +329,9 @@ export const apimodels: ProtocolAdapter = {
   },
 
   resume(handle, target, http, context) {
-    const parsed = resumeSchema.safeParse(handle);
+    const parsed = tasksHandleSchema.safeParse(handle);
     if (!parsed.success) throw providerError("other", target.providerId, "the Job history holds no task ids to pick the Job up from.");
-    const { taskIds, requested, submissionFailure } = parsed.data;
-    const failure = submissionFailure === undefined ? undefined : new ProviderError(submissionFailure.kind, submissionFailure.message);
-    return waitForImages(taskIds, target, http, context, requested, failure);
+    return waitForImages(tasksFromHandle(parsed.data), target, http, context);
   },
 
   /** The model list is public, so the balance is what checks the Credential. */
