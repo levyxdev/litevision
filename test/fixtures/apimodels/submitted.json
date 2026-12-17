@@ -1,0 +1,11 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmxrbkg4m0b9zoc01rzha9mj7",
+    "state": "pending",
+    "model": "gpt-image-2-lite",
+    "reservedCredits": 0.01,
+    "currency": "USD"
+  }
+}

@@ -1,0 +1,247 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "ai-lipsync",
+      "object": "model",
+      "created": 1783351875,
+      "owned_by": "apimodels",
+      "modality": "video",
+      "endpoint": "/v1/video/generations",
+      "aliases": [],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/ai-lip-sync",
+      "pricing_url": "https://apimodels.app/models/ai-lipsync",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_second",
+        "from": 0.02,
+        "tiers": [
+          {
+            "key": "default",
+            "price": 0.02
+          }
+        ],
+        "note": "Billed per second of the driving audio."
+      }
+    },
+    {
+      "id": "doubao-seedream-5-5",
+      "object": "model",
+      "created": 1794235549,
+      "owned_by": "apimodels",
+      "modality": "image",
+      "endpoint": "/v1/images/generations",
+      "aliases": [
+        "seedream-5-5",
+        "seedream-5.5"
+      ],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/seedream-5-5",
+      "pricing_url": "https://apimodels.app/models/doubao-seedream-5-5",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_image",
+        "from": 0.03,
+        "tiers": [
+          {
+            "key": "1.5K",
+            "price": 0.03
+          },
+          {
+            "key": "1K",
+            "price": 0.03
+          },
+          {
+            "key": "2K",
+            "price": 0.05
+          }
+        ],
+        "addons": [
+          {
+            "key": "input",
+            "price": 0.01,
+            "unit": "per_input_image"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gpt-image-2-lite",
+      "object": "model",
+      "created": 1777125833,
+      "owned_by": "apimodels",
+      "modality": "image",
+      "endpoint": "/v1/images/generations",
+      "aliases": [],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/image",
+      "pricing_url": "https://apimodels.app/models/gpt-image-2-lite",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_image",
+        "from": 0.01,
+        "tiers": [
+          {
+            "key": "1K",
+            "price": 0.01
+          }
+        ]
+      }
+    },
+    {
+      "id": "grok-imagine-video-1.5-lite",
+      "object": "model",
+      "created": 1796522065,
+      "owned_by": "apimodels",
+      "modality": "video",
+      "endpoint": "/v1/video/generations",
+      "aliases": [],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/grok-imagine-video",
+      "pricing_url": "https://apimodels.app/models/grok-imagine-video-1.5-lite",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_second",
+        "from": 0.01,
+        "tiers": [
+          {
+            "key": "480p",
+            "price": 0.01
+          },
+          {
+            "key": "720p",
+            "price": 0.015
+          },
+          {
+            "key": "1080p",
+            "price": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "minimax-h3-lite",
+      "object": "model",
+      "created": 1787919269,
+      "owned_by": "apimodels",
+      "modality": "video",
+      "endpoint": "/v1/video/generations",
+      "aliases": [],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/minimax-h3-lite",
+      "pricing_url": "https://apimodels.app/models/minimax-h3-lite",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_second",
+        "from": 0.01,
+        "tiers": [
+          {
+            "key": "480p",
+            "price": 0.01
+          },
+          {
+            "key": "768p",
+            "price": 0.02
+          }
+        ]
+      }
+    },
+    {
+      "id": "nano-banana-3",
+      "object": "model",
+      "created": 1796782295,
+      "owned_by": "apimodels",
+      "modality": "image",
+      "endpoint": "/v1/images/generations",
+      "aliases": [
+        "gemini-nano-banana-3",
+        "nanobanana-3"
+      ],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/nano-banana-3",
+      "pricing_url": "https://apimodels.app/models/nano-banana-3",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_image",
+        "from": 0.02,
+        "tiers": [
+          {
+            "key": "0.5K",
+            "price": 0.02
+          },
+          {
+            "key": "1K",
+            "price": 0.02
+          },
+          {
+            "key": "2K",
+            "price": 0.03
+          },
+          {
+            "key": "4K",
+            "price": 0.06
+          },
+          {
+            "key": "8K",
+            "price": 0.1
+          }
+        ],
+        "note": "Per output image or decomposed layer (0.5K/1K $0.02, 2K $0.03, 4K $0.06, 8K $0.10). Layered SVG (output_format=\"svg\"), binary mask (mask_url), and YouTube video_url context settle on token benchmark rates."
+      }
+    },
+    {
+      "id": "claude-fable-5",
+      "object": "model",
+      "created": 1782974326,
+      "owned_by": "apimodels",
+      "modality": "chat",
+      "endpoint": "/v1/chat/completions",
+      "aliases": [],
+      "async": false,
+      "docs_url": "https://apimodels.app/docs/llm",
+      "pricing_url": "https://apimodels.app/models/claude-fable-5",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_1m_tokens",
+        "from": 5,
+        "tiers": [
+          {
+            "key": "input",
+            "price": 5
+          },
+          {
+            "key": "output",
+            "price": 25
+          },
+          {
+            "key": "cache_read",
+            "price": 0.882
+          },
+          {
+            "key": "cache_write",
+            "price": 8.824
+          }
+        ]
+      }
+    },
+    {
+      "id": "eleven-dialogue",
+      "object": "model",
+      "created": 1770219678,
+      "owned_by": "apimodels",
+      "modality": "audio",
+      "endpoint": "/v1/audio/generations",
+      "aliases": [],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/audio",
+      "pricing_url": "https://apimodels.app/models/eleven-dialogue",
+      "pricing": {
+        "currency": "USD",
+        "unit": "see_docs",
+        "from": null,
+        "tiers": []
+      }
+    }
+  ]
+}

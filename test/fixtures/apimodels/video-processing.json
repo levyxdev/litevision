@@ -1,0 +1,21 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmxrbo3nz0bjvoc0111c0jwkx",
+    "state": "processing",
+    "model": "minimax-h3-lite",
+    "userId": "user0000000000000000000000",
+    "resultJson": null,
+    "failCode": null,
+    "failMsg": null,
+    "costTime": null,
+    "createTime": 1797497614223,
+    "completeTime": null,
+    "credits": 0,
+    "currency": "USD",
+    "param": "{\"input\":{\"prompt\":\"the red square slowly turns blue\",\"duration\":2,\"resolution\":\"480p\",\"last_frame_url\":\"https://r2.apimodels.app/uploads/user0000000000000000000000/1797497435973_xjr8ncb.png\",\"first_frame_url\":\"https://r2.apimodels.app/uploads/user0000000000000000000000/1797497435146_pojc7yb.png\"},\"model\":\"minimax-h3-lite\",\"apiKeyId\":\"key00000000000000000000000\",\"entryHost\":\"api.apimodels.app\"}",
+    "modelDisplayName": "MiniMax H3 Lite",
+    "modelType": "TEXT_TO_VIDEO"
+  }
+}

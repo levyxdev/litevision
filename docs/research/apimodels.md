@@ -183,8 +183,22 @@ Rough size: about 300 lines of adapter, 150–250 lines of guide, about 400 line
 - **Churn**: model ids churn (aliases, `410` retired models with a `replacement`), and several prices are `see_docs`. A built-in Parameter Guide will age quickly; the `docs_url` from the live list helps.
 - **Needs a key to verify**: the actual submit, poll, upload and error bodies; key format; whether `/files` links are accepted by every image model; `image[]` on `/images/edits`; whether `n` > 1 works on `gpt-image-2` async; `x-apimodels-cost` / `x-apimodels-request-id` headers on image calls; rate limits.
 
+## 7. Live probe (2026-12-17)
+
+Run with a real key against the cheapest models; $0.06 in all. The responses, with the account and key ids replaced, are in `test/fixtures/apimodels/`.
+
+- **Credential check**: `GET /v1/balance` answers `{"code":200,"msg":"success","data":{"balance","total","frozen","currency","spendable"}}`.
+- **Submit and poll** match the OpenAPI spec: `data.taskId` on submit, `data.state` `processing` then `completed` with `resultUrls` and, for images, `images[{url,width,height}]` with the measured size. A video's result has `resultUrls` only. Completed tasks carry `credits` (USD charged). They also echo `userId` and, inside the `param` string, `apiKeyId`: neither belongs in litevision's records.
+- **De-duplication is real and keys on the normalised input.** Two identical `gpt-image-2-lite` requests sent together got the same `taskId`; so did two that differed only in `seed`, a field `gpt-image-2-lite` does not take, because the stored `param.input` keeps only the fields the model reads. Sending `n` identical tasks at once, as litevision does on APIMart, would return the same image `n` times.
+- **`n` is not reliable.** `gpt-image-2-lite` with `n: 2`, documented as 1–10, returned one image and charged $0.01, with no error or shortfall in the answer.
+- **References**: an image uploaded with `POST /v1/files` (multipart `file`) and passed as `image_urls` was used: the edit followed it. The stored input renames it to `images`. Upload links contain the account id (`/uploads/<userId>/…`).
+- **Video frames**: `minimax-h3-lite` with `first_frame_url` and `last_frame_url` (two uploads), 2 s at 480p, returned an 864×480 MP4 of 2.33 s with an audio track whose first frame is the first upload's colour and last frame the second's. It took about 3 minutes.
+- **Errors**: an unknown model is `400 {"code":400,"msg":"Invalid model: … Supported models: …"}` (the list names image models only); an unknown task `404 {"code":404,"msg":"Task not found"}`; too many references for `grok-imagine-video-1.5-lite` a `400` at submission; a request beyond the balance `402` with the amounts needed and held, checked before the parameters (a 99 s duration got the 402, not a 400).
+- **A failed task's `retryable` is not about the request.** A reference link that 404s failed as `UPSTREAM_FAILED` with `retryable: true` and nothing charged; resending would fail the same way.
+- Responses expose `x-apimodels-request-id` and `x-apimodels-cost` in `Access-Control-Expose-Headers`.
+
 ## Recommendation
 
 **Add APIMODELS, with a new `apimodels` Protocol adapter** modelled on `apimart.ts`, plus its own Parameter Guide and a Provider preset at `https://api.apimodels.app/v1`. Do not reuse `apimart`: its envelope, poll path, upload and error shapes all differ. Do not rely on `openai-images` except as a stop-gap for the GPT Image `-all` / 2.5 / 2.6 sync channel with a fixed `WxH` `size`. Images come first; the video half can follow on the same Protocol later (ADR 0005). The adapter must always send `async: true`, list models from the public `/v1/models`, filtering on `modality`, and test the Credential with `/v1/balance`.
 
-**Blocked on a key.** Before merging, a live smoke test should confirm three things: how the 5-second de-duplication treats parallel identical tasks, the real response bodies (submit, poll, failure, upload), and which models accept `/files` links as references. Until then the fixtures can be hand-written from the OpenAPI spec, as APIMart's were.
+The live probe (§7) settled what needed a key: the response bodies are as documented and recorded, `/files` links work as references and as video frames, and de-duplication does merge identical tasks, so the adapter cannot send `n` identical tasks at once.

@@ -1,0 +1,22 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmxrbspm30bxpoc016n3e4ruq",
+    "state": "failed",
+    "model": "gpt-image-2-lite",
+    "userId": "user0000000000000000000000",
+    "resultJson": null,
+    "failCode": "UPSTREAM_FAILED",
+    "failMsg": "failed to download 1 image(s): [REDACTED_URL] (failed to download [REDACTED_URL] HTTP 404)",
+    "retryable": true,
+    "costTime": 5781,
+    "createTime": 1797497829291,
+    "completeTime": 1797497835072,
+    "credits": 0,
+    "currency": "USD",
+    "param": "{\"input\":{\"images\":[\"https://r2.apimodels.app/uploads/does-not-exist.png\"],\"prompt\":\"edit image 1\",\"aspect_ratio\":\"auto\"},\"model\":\"gpt-image-2-lite\",\"apiKeyId\":\"key00000000000000000000000\",\"entryHost\":\"api.apimodels.app\"}",
+    "modelDisplayName": "GPT Image 2 Lite",
+    "modelType": "TEXT_TO_IMAGE"
+  }
+}

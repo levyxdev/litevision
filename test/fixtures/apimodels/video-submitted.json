@@ -1,0 +1,11 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmxrbo3nz0bjvoc0111c0jwkx",
+    "state": "pending",
+    "model": "minimax-h3-lite",
+    "reservedCredits": 0.02,
+    "currency": "USD"
+  }
+}

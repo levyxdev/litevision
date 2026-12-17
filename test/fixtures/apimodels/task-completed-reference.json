@@ -1,0 +1,31 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmxrbkh4c0bajoc01cr0a3w2f",
+    "state": "completed",
+    "model": "gpt-image-2-lite",
+    "userId": "user0000000000000000000000",
+    "resultUrls": [
+      "https://r2.apimodels.app/images/cmxrbkh4c0bajoc01cr0a3w2f.jpeg"
+    ],
+    "images": [
+      {
+        "url": "https://r2.apimodels.app/images/cmxrbkh4c0bajoc01cr0a3w2f.jpeg",
+        "width": 1254,
+        "height": 1254
+      }
+    ],
+    "resultJson": "{\"images\":[{\"url\":\"https://r2.apimodels.app/images/cmxrbkh4c0bajoc01cr0a3w2f.jpeg\",\"width\":1254,\"height\":1254}],\"resultUrls\":[\"https://r2.apimodels.app/images/cmxrbkh4c0bajoc01cr0a3w2f.jpeg\"]}",
+    "failCode": null,
+    "failMsg": null,
+    "costTime": 66850,
+    "createTime": 1797497445036,
+    "completeTime": 1797497511886,
+    "credits": 0.01,
+    "currency": "USD",
+    "param": "{\"input\":{\"images\":[\"https://r2.apimodels.app/uploads/user0000000000000000000000/1797497435146_pojc7yb.png\"],\"prompt\":\"turn image 1 into a red heart shape on white\",\"aspect_ratio\":\"auto\"},\"model\":\"gpt-image-2-lite\",\"apiKeyId\":\"key00000000000000000000000\",\"entryHost\":\"api.apimodels.app\"}",
+    "modelDisplayName": "GPT Image 2 Lite",
+    "modelType": "TEXT_TO_IMAGE"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmxrbkg4m0b9zoc01rzha9mj7",
+    "state": "completed",
+    "model": "gpt-image-2-lite",
+    "userId": "user0000000000000000000000",
+    "resultUrls": [
+      "https://r2.apimodels.app/images/cmxrbkg4m0b9zoc01rzha9mj7.jpeg"
+    ],
+    "images": [
+      {
+        "url": "https://r2.apimodels.app/images/cmxrbkg4m0b9zoc01rzha9mj7.jpeg",
+        "width": 1254,
+        "height": 1254
+      }
+    ],
+    "resultJson": "{\"images\":[{\"url\":\"https://r2.apimodels.app/images/cmxrbkg4m0b9zoc01rzha9mj7.jpeg\",\"width\":1254,\"height\":1254}],\"resultUrls\":[\"https://r2.apimodels.app/images/cmxrbkg4m0b9zoc01rzha9mj7.jpeg\"]}",
+    "failCode": null,
+    "failMsg": null,
+    "costTime": 141455,
+    "createTime": 1797497443750,
+    "completeTime": 1797497585205,
+    "credits": 0.01,
+    "currency": "USD",
+    "param": "{\"input\":{\"prompt\":\"a small red apple on a white table, flat illustration\",\"aspect_ratio\":\"1:1\"},\"model\":\"gpt-image-2-lite\",\"apiKeyId\":\"key00000000000000000000000\",\"entryHost\":\"api.apimodels.app\"}",
+    "modelDisplayName": "GPT Image 2 Lite",
+    "modelType": "TEXT_TO_IMAGE"
+  }
+}

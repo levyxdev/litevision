@@ -1,0 +1,11 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "balance": 0.2,
+    "total": 0.2,
+    "frozen": 0,
+    "currency": "USD",
+    "spendable": 0.2
+  }
+}

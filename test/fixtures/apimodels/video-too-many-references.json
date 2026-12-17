@@ -1,0 +1,4 @@
+{
+  "code": 400,
+  "msg": "This channel serves text-to-video and single-image image-to-video only (multi-image reference-to-video is not supported)"
+}

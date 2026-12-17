@@ -1,0 +1,24 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmxrbo3nz0bjvoc0111c0jwkx",
+    "state": "completed",
+    "model": "minimax-h3-lite",
+    "userId": "user0000000000000000000000",
+    "resultUrls": [
+      "https://r2.apimodels.app/videos/cmxrbo3nz0bjvoc0111c0jwkx.mp4"
+    ],
+    "resultJson": "{\"resultUrls\":[\"https://r2.apimodels.app/videos/cmxrbo3nz0bjvoc0111c0jwkx.mp4\"]}",
+    "failCode": null,
+    "failMsg": null,
+    "costTime": 183029,
+    "createTime": 1797497614223,
+    "completeTime": 1797497797252,
+    "credits": 0.02,
+    "currency": "USD",
+    "param": "{\"input\":{\"prompt\":\"the red square slowly turns blue\",\"duration\":2,\"resolution\":\"480p\",\"last_frame_url\":\"https://r2.apimodels.app/uploads/user0000000000000000000000/1797497435973_xjr8ncb.png\",\"first_frame_url\":\"https://r2.apimodels.app/uploads/user0000000000000000000000/1797497435146_pojc7yb.png\"},\"model\":\"minimax-h3-lite\",\"apiKeyId\":\"key00000000000000000000000\",\"entryHost\":\"api.apimodels.app\"}",
+    "modelDisplayName": "MiniMax H3 Lite",
+    "modelType": "TEXT_TO_VIDEO"
+  }
+}
