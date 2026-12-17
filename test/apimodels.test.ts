@@ -33,6 +33,8 @@ function apimodelsSetup(routes: HarnessOptions["routes"] = {}): HarnessOptions {
         { alias: "lite", provider: "apimodels", modelId: "gpt-image-2-lite", protocol: "apimodels" },
         { alias: "h3", provider: "apimodels", modelId: "minimax-h3-lite", protocol: "apimodels", modality: "video" },
         { alias: "kling", provider: "apimodels", modelId: "kling-v3", protocol: "apimodels", modality: "video" },
+        { alias: "grok", provider: "apimodels", modelId: "grok-imagine-video-1.5", protocol: "apimodels", modality: "video" },
+        { alias: "hailuo", provider: "apimodels", modelId: "hailuo-h3", protocol: "apimodels", modality: "video" },
       ],
       defaultImageModel: "lite",
       defaultVideoModel: "h3",
@@ -271,7 +273,9 @@ describe("generate_video with the apimodels Protocol", () => {
   test.each([
     ["kling", "kling-v3", "reference_image_urls"],
     ["h3", "minimax-h3-lite", "images"],
-  ])("sends a video's reference images as links: %s (%s) in %s", async (model, modelId, field) => {
+    ["hailuo", "hailuo-h3", "images"],
+    ["grok", "grok-imagine-video-1.5", "images"],
+  ])("sends a video's reference images as links, in the field its Parameter Guide names: %s (%s) in %s", async (model, modelId, field) => {
     harness = await startHarness(apimodelsSetup({ [uploadUrl]: uploads() }));
     await writeFile(join(harness.cwd, "fox.png"), tinyPng);
     await writeFile(join(harness.cwd, "owl.png"), tinyPng);
@@ -324,7 +328,9 @@ describe("the docs link list_models and a rejection give for an APIMODELS Model"
   test("a Model with no Parameter Guide gets its own docs page from APIMODELS' live model list, image or video", async () => {
     harness = await startHarness(withModel({ alias: "muse", provider: "apimodels", modelId: "muse-image", protocol: "apimodels" }));
     expect(await docsOf("muse")).toBe("https://apimodels.app/docs/muse-image");
-    expect(await docsOf("h3")).toBe("https://apimodels.app/docs/minimax-h3-lite");
+    await harness.close();
+    harness = await startHarness(withModel({ alias: "lipsync", provider: "apimodels", modelId: "ai-lipsync", protocol: "apimodels", modality: "video" }));
+    expect(await docsOf("lipsync")).toBe("https://apimodels.app/docs/ai-lip-sync");
   });
 
   test("a video Job APIMODELS rejects names the Model's own docs page", async () => {
@@ -339,6 +345,6 @@ describe("the docs link list_models and a rejection give for an APIMODELS Model"
     expect(await docsOf("gpt2")).toBe("https://apimodels.app/docs/gpt-image-2");
     await harness.close();
     harness = await startHarness(apimodelsSetup({ [modelsUrl]: () => new Response("down", { status: 503 }) }));
-    expect(await docsOf("h3")).toBe("https://apimodels.app/docs");
+    expect(await docsOf("kling")).toBe("https://apimodels.app/docs");
   });
 });

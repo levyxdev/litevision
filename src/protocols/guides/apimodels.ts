@@ -190,8 +190,8 @@ const frames = (note: string): GuideParameter => ({
   price: "no effect.",
 });
 
-const videoReferences = (count: string): GuideParameter => ({
-  name: "reference_image_urls",
+const videoReferences = (count: string, name = "reference_image_urls"): GuideParameter => ({
+  name,
   values: `${count}; litevision fills it from \`references\`.`,
   default: "none",
   price: "not documented.",
@@ -259,11 +259,81 @@ const veo31Lite: ParameterGuide = {
   shapeFields: ["aspect_ratio"],
 };
 
+const minimaxH3Lite: ParameterGuide = {
+  family: "MiniMax H3 Lite on APIMODELS",
+  parameters: [
+    { name: "duration", values: "any whole number of seconds, 1–15.", default: "5", price: "billed per second of video." },
+    { name: "resolution", values: "480p, 768p.", default: "768p", price: "$0.01 per second at 480p, $0.02 at 768p." },
+    { name: "aspect_ratio", values: "16:9, 9:16 (also accepted as ratio).", default: "16:9", price: "no effect." },
+    frames("Both or neither, and not with references; a first frame alone counts as one reference image."),
+    videoReferences("up to 9, free", "images"),
+    { name: "audio_list", values: "up to 3 sound links that drive voice and lip movement; needs at least one reference image.", default: "none", price: "free." },
+  ],
+  sources: [page("minimax-h3-lite"), models],
+  checked,
+  notes: ["Takes no source video: a request with video_list gets a 400."],
+  shapeFields: ["aspect_ratio", "ratio"],
+  durationField: "duration",
+  referencesField: "images",
+};
+
+const minimaxH3: ParameterGuide = {
+  family: "MiniMax H3 on APIMODELS",
+  parameters: [
+    { name: "duration", values: "any whole number of seconds, 5–15; required.", default: "none: the Provider refuses a request without it", price: "billed per second of video." },
+    { name: "resolution", values: "768p, 2k.", default: "2k", price: "$0.097 per second at 768p, $0.145 at 2k." },
+    {
+      name: "aspect_ratio",
+      values: "21:9, 16:9, 4:3, 1:1, 3:4, 9:16, adaptive (also accepted as ratio); a prompt alone needs a ratio other than adaptive.",
+      default: "adaptive, which follows the reference image",
+      price: "no effect.",
+    },
+    videoReferences("up to 9; the first 5 free, then $0.054 each", "images"),
+    { name: "audio_list", values: "up to 3 sound links.", default: "none", price: "free." },
+  ],
+  sources: [page("minimax-h3"), models],
+  checked,
+  notes: ["hailuo-h3 is an alias.", "Its docs list no first_frame_url or last_frame_url: send the start image as a reference instead.", "Also takes source videos (video_list), which litevision does not send."],
+  shapeFields: ["aspect_ratio", "ratio"],
+  durationField: "duration",
+  referencesField: "images",
+};
+
+const grokImagineVideo = (lite: boolean): ParameterGuide => ({
+  family: `Grok Imagine Video 1.5${lite ? " Lite" : ""} on APIMODELS`,
+  parameters: [
+    { name: "duration", values: "any whole number of seconds, 1–15.", default: "10", price: "billed per second of video." },
+    {
+      name: "resolution",
+      values: lite ? "480p, 720p, 1080p (upscaled from 720p)." : "480p, 720p, 1080p (from a prompt or a single image only).",
+      default: "720p",
+      price: lite ? "$0.01 per second at 480p, $0.015 at 720p, $0.10 at 1080p." : "$0.03 per second at 480p, $0.04 at 720p, $0.08 at 1080p.",
+    },
+    {
+      name: "aspect_ratio",
+      values: lite ? "16:9, 9:16, 1:1, 3:2, 2:3, 4:3, 3:4, 21:9, 5:2." : "16:9, 9:16, 1:1, 3:2, 2:3.",
+      default: "16:9; with a single image left out, the image's own",
+      price: "no effect.",
+    },
+    videoReferences(lite ? "at most 1, which the clip starts from" : "up to 7, or exactly 1 at 1080p, which the clip then starts from", "images"),
+  ],
+  sources: [page("grok-imagine-video"), models],
+  checked,
+  notes: ["Its docs list no first_frame_url or last_frame_url: send the start image as a reference instead.", "Makes its own sound track; takes no source video."],
+  shapeFields: ["aspect_ratio"],
+  durationField: "duration",
+  referencesField: "images",
+});
+
 const videoEntries = [
   { matches: /^kling-(4\.0|4-0|v4)(-flash)?$/, guide: kling40 },
   { matches: /^kling-(4\.5|4-5|v4\.5|v4-5)(-preview)?$/, guide: kling45 },
   { matches: /^(seedance-2[.-]5(-flash|-official)?|doubao-seedance-2-5)/, guide: seedance25 },
   { matches: /^veo-3\.1-lite$/, guide: veo31Lite },
+  { matches: /^minimax-h3-lite$/, guide: minimaxH3Lite },
+  { matches: /^(minimax|hailuo)-h3$/, guide: minimaxH3 },
+  { matches: /^grok-imagine-video-1\.5$/, guide: grokImagineVideo(false) },
+  { matches: /^grok-imagine-video-1\.5-lite$/, guide: grokImagineVideo(true) },
 ];
 
 export const apimodelsGuide = (modelId: string, modality: "image" | "video"): ParameterGuide | undefined =>

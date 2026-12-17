@@ -324,6 +324,29 @@ describe("list_models: Parameter Guide entries for APIMODELS (ADR 0010)", () => 
     expect(JSON.stringify(guide)).toContain("8 seconds");
   });
 
+  test("a MiniMax H3 Lite Model's guide gives its 1–15 second range and up to 9 reference images in `images`", async () => {
+    const model = await guideOf({ modelId: "minimax-h3-lite", modality: "video" });
+    const guide = model.parameter_guide!;
+    expect(guide.family).toBe("MiniMax H3 Lite on APIMODELS");
+    expect(parameter(guide, "duration").values).toContain("1–15");
+    expect(parameter(guide, "images").values).toContain("up to 9");
+    expect(model.docs_url).toBe("https://apimodels.app/docs/minimax-h3-lite");
+  });
+
+  test("a MiniMax H3 Model's guide gives its native 2K tier", async () => {
+    const guide = (await guideOf({ modelId: "hailuo-h3", modality: "video" })).parameter_guide!;
+    expect(guide.family).toBe("MiniMax H3 on APIMODELS");
+    expect(parameter(guide, "resolution").values).toContain("2k");
+  });
+
+  test("a Grok Imagine Video 1.5 Lite Model's guide says it takes at most one image, as its start frame", async () => {
+    const model = await guideOf({ modelId: "grok-imagine-video-1.5-lite", modality: "video" });
+    const guide = model.parameter_guide!;
+    expect(guide.family).toBe("Grok Imagine Video 1.5 Lite on APIMODELS");
+    expect(parameter(guide, "images").values).toContain("at most 1");
+    expect(model.docs_url).toBe("https://apimodels.app/docs/grok-imagine-video");
+  });
+
   test("a model with no guide links to the image docs index, or for video to the docs home, which has no video index", async () => {
     expect((await guideOf({ modelId: "muse-image" })).docs_url).toBe("https://apimodels.app/docs/image");
     await harness?.close();

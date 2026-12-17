@@ -210,13 +210,6 @@ async function pollTask(
   }
 }
 
-/**
- * The video models that read their reference images from `images` (their docs pages say so); every other one reads
- * `reference_image_urls`, the field APIMODELS documents for all video models. This is the only wire format that
- * differs by model, so it is the only model-id rule here: the rest is the Parameter Guide.
- */
-const referencesInImages = /^(grok-imagine-video|minimax-h3)/;
-
 const imagePath = "/images/generations";
 const videoPath = "/video/generations";
 
@@ -357,7 +350,8 @@ export const apimodels: ProtocolAdapter = {
       [request.firstFrame, request.lastFrame].map((frame) => (frame === undefined ? undefined : upload(frame, target, http, context))),
     );
     const referenceUrls = await uploadAll(request.references, target, http, context);
-    const referenceField = referencesInImages.test(target.modelId) ? "images" : "reference_image_urls";
+    // `reference_image_urls` is the field APIMODELS documents for every video model; a guide names the exceptions.
+    const referenceField = apimodelsGuide(target.modelId, "video")?.referencesField ?? "reference_image_urls";
     const body = {
       model: target.modelId,
       prompt: request.prompt,

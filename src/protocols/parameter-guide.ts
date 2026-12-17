@@ -46,6 +46,8 @@ export interface ParameterGuide {
   tierSizes?: TierSizes;
   /** The field the result check reads the requested file format from, where it is not the Protocol's. */
   formatField?: string;
+  /** The request field the Model reads its reference images from, where it is not the Protocol's. */
+  referencesField?: string;
 }
 
 /** Pixel sizes by resolution tier as written, then by aspect ratio, e.g. `{ "2K": { "16:9": "2752x1536" } }`. */
