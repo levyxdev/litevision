@@ -186,7 +186,8 @@ export interface ProtocolAdapter {
   cancel?(handle: ResumeHandle, target: ModelTarget, http: HttpTransport): Promise<void>;
   /**
    * Asks the Provider to describe one Model, of either Modality; its parameter schema wins over the built-in Parameter
-   * Guide (ADR 0010). Optional. Resolves to undefined when the Provider knows nothing about the model id; a failure is
+   * Guide (ADR 0010), so an adapter whose Provider describes its Models less well than the guide does resolves to
+   * undefined for a model id the guide covers (APIMart, ADR 0019). Optional. Resolves to undefined when the Provider knows nothing about the model id; a failure is
    * thrown.
    */
   fetchModelInfo?(target: ModelTarget, http: HttpTransport): Promise<ProviderModelInfo | undefined>;

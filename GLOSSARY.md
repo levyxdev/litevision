@@ -43,7 +43,7 @@ The short, User-chosen name the Agent uses to pick a Model, e.g. `gpt-image-chea
 _Avoid_: Nickname, model id (the model id is the Provider's own name for it)
 
 **Parameter Guide**:
-What litevision knows in advance about the request parameters of a Model's family, gathered from the Provider's docs: each parameter's allowed values, its default, how it changes the price, where it is documented and when that was last checked. It informs the Agent; litevision never refuses a request because of it. Where the Provider describes its Models itself, the Provider's answer wins.
+What litevision knows in advance about the request parameters of a Model's family, gathered from the Provider's docs: each parameter's allowed values, its default, how it changes the price, where it is documented and when that was last checked. It informs the Agent; litevision never refuses a request because of it. Where the Provider describes its Models itself, the Provider's answer wins, except on APIMart, whose answer only fills the guide's gaps (ADR 0019).
 _Avoid_: Capabilities (they suggest limits litevision enforces), parameter schema (the Provider's own description of its parameters)
 
 ## Generation

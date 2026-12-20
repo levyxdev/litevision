@@ -135,7 +135,7 @@ describe("list_models: Parameter Guide entries for Venice, APIMart and Together 
     expect(parameter(guide, "seconds").default).toContain("5");
   });
 
-  test("an APIMart GPT Image Model shows the built-in entry when the schema endpoint does not answer", async () => {
+  test("an APIMart GPT Image Model shows the built-in entry, whatever the schema endpoint answers", async () => {
     const { model } = await guideOf(
       { provider: "apimart", modelId: "gpt-image-2.5-flare", protocol: "apimart" },
       { "GET https://api.apimart.ai/v1/models/gpt-image-2.5-flare/schema": () => new Response("unavailable", { status: 503 }) },
@@ -167,15 +167,15 @@ describe("list_models: Parameter Guide entries for Venice, APIMart and Together 
 });
 
 describe("list_models: a Model the Provider describes itself (ADR 0010)", () => {
-  test("shows the Provider's description in place of a built-in entry", async () => {
+  test("shows the Provider's description where litevision has no built-in entry", async () => {
     const base = "https://api.apimart.ai/v1";
     harness = await startHarness({
       config: {
         providers: [{ id: "apimart", baseUrl: base }],
-        models: [{ alias: "gpt2", provider: "apimart", modelId: "gpt-image-2", protocol: "apimart" }],
+        models: [{ alias: "gpt2", provider: "apimart", modelId: "kling-v4-image", protocol: "apimart" }],
       },
       credentials: { apimart: { apiKey: "sk-apimart-0000secret0000" } },
-      routes: { [`GET ${base}/models/gpt-image-2/schema`]: recorded("apimart/schema-gpt-image-2.json") },
+      routes: { [`GET ${base}/models/kling-v4-image/schema`]: recorded("apimart/schema-kling-v4-image.json") },
     });
     const result = await harness.client.callTool({ name: "list_models", arguments: { model: "gpt2" } });
     const model = (result.structuredContent as { models: Array<Listed & { parameter_schema?: unknown }> }).models[0]!;

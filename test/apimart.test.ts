@@ -355,41 +355,52 @@ describe("`n` on APIMart (ADR 0010)", () => {
 });
 
 describe("what list_models knows about an APIMart Model", () => {
-  test("APIMart's own schema for the Model, which wins over the Parameter Guide", async () => {
+  test("the built-in Parameter Guide for a Model it covers, without asking APIMart for its generic schema", async () => {
     harness = await startHarness(apimartSetup({ [schemaUrl("gpt-image-2")]: recorded("apimart/schema-gpt-image-2.json") }));
     const result = await harness.client.callTool({ name: "list_models", arguments: { model: "gpt2" } });
 
     const [model] = (result.structuredContent as { models: any[] }).models;
-    expect(model.parameter_schema.properties.resolution.enum).toEqual(["1k", "2k", "4k"]);
-    expect(model).not.toHaveProperty("parameter_guide");
-    expect(model).not.toHaveProperty("capabilities");
+    expect(model.parameter_guide.family).toBe("GPT Image 2 on APIMart");
+    expect(model).not.toHaveProperty("parameter_schema");
     expect(model.docs_url).toBe("https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation");
+    expect(harness.requests).toHaveLength(0);
+  });
+
+  test("APIMart's own schema for a Model the Parameter Guide does not cover", async () => {
+    harness = await startHarness(apimartSetup({ [schemaUrl("kling-v4-image")]: recorded("apimart/schema-kling-v4-image.json") }, "kling-v4-image"));
+    const result = await harness.client.callTool({ name: "list_models", arguments: { model: "gpt2" } });
+
+    const [model] = (result.structuredContent as { models: any[] }).models;
+    expect(model.parameter_schema.properties.resolution.enum).toContain("8K");
+    expect(model).not.toHaveProperty("parameter_guide");
     const [schemaRequest] = harness.requests;
     expect(schemaRequest!.headers.get("authorization")).toBe(`Bearer ${apiKey}`);
   });
 
-  test("a rejection get_job reports later carries APIMart's own schema, not the built-in guide", async () => {
+  test("a rejection get_job reports later carries APIMart's own schema for a Model with no Parameter Guide", async () => {
     harness = await startHarness(
-      apimartSetup({ [schemaUrl("gpt-image-2")]: recorded("apimart/schema-gpt-image-2.json"), [submitUrl]: recorded("apimart/invalid-parameter.json", 400) }),
+      apimartSetup(
+        { [schemaUrl("kling-v4-image")]: recorded("apimart/schema-kling-v4-image.json"), [submitUrl]: recorded("apimart/invalid-parameter.json", 400) },
+        "kling-v4-image",
+      ),
     );
-    const failed = await generate(harness, { provider_options: { resolution: "8k" } });
+    const failed = await generate(harness, { provider_options: { resolution: "16K" } });
     const jobId = /Job (\S+) failed/.exec(textOf(failed))![1]!;
 
     const again = textOf(await getJob(harness, jobId));
     expect(again).toContain("rejected an option");
     expect(again).toContain('Parameter schema from Provider "apimart"');
-    expect(again).not.toContain("Parameter Guide for");
+    expect(again).toContain("sequential_image_generation");
   });
 
-  test("the built-in Parameter Guide when the schema cannot be fetched", async () => {
-    harness = await startHarness(
-      apimartSetup({ [schemaUrl("seedream-4.5")]: recorded("apimart/invalid-api-key.json", 404) }, "seedream-4.5"),
-    );
+  test("only the docs link for a Model with no Parameter Guide whose schema cannot be fetched", async () => {
+    harness = await startHarness(apimartSetup({ [schemaUrl("kling-v4-image")]: recorded("apimart/invalid-api-key.json", 404) }, "kling-v4-image"));
     const result = await harness.client.callTool({ name: "list_models", arguments: { model: "gpt2" } });
 
     const [model] = (result.structuredContent as { models: any[] }).models;
-    expect(model.parameter_guide.family).toBe("Seedream 4.5 on APIMart");
-    expect(model.docs_url).toBe("https://docs.apimart.ai/en/api-reference/images/seedream-4.5/generation");
+    expect(model).not.toHaveProperty("parameter_schema");
+    expect(model).not.toHaveProperty("parameter_guide");
+    expect(model.parameters).toContain("no Parameter Guide");
   });
 });
 

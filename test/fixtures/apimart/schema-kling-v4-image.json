@@ -1,0 +1,175 @@
+{
+  "endpoint": {
+    "method": "POST",
+    "path": "/v1/images/generations"
+  },
+  "idempotency": {
+    "header": "Idempotency-Key",
+    "replay_header": "Idempotency-Replayed",
+    "required": false,
+    "retention_seconds": 86400,
+    "scope": "api_key_endpoint"
+  },
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": true,
+    "anyOf": [
+      {
+        "required": [
+          "prompt"
+        ]
+      },
+      {
+        "required": [
+          "messages"
+        ]
+      }
+    ],
+    "properties": {
+      "aspect_ratio": {
+        "description": "宽高比的另一种写法，传了就覆盖 size。",
+        "enum": [
+          "auto",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "image_urls": {
+        "description": "参考图 URL，最多 10 张；jpg / jpeg / png，单张 ≤30MB，宽高都 ≥300px，宽高比 2:5~5:2，链接须公网可访问。",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "minItems": 1,
+        "type": "array"
+      },
+      "messages": {
+        "description": "兼容 Chat Completions 的提示词格式；MCP 通常直接使用 prompt。",
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "content": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "metadata": {
+        "description": "模型专属扩展参数。",
+        "type": "object"
+      },
+      "model": {
+        "const": "kling-v4-image",
+        "description": "要调用的 APIMart 模型名称。",
+        "type": "string"
+      },
+      "n": {
+        "default": 1,
+        "description": "单图模式出图张数，1~9；组图模式不能传大于 1 的值。",
+        "maximum": 9,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "prompt": {
+        "description": "生成提示词（必填）。用 @Image1、@Image2 指代 image_urls 里的第几张参考图。纯英文 ≤50000 字符、纯中文等 ≤21000 字符，混合按比例。",
+        "minLength": 1,
+        "type": "string"
+      },
+      "resolution": {
+        "default": "2K",
+        "description": "输出档位 2K / 4K / 8K（大小写均可），按张计费，档位越高单价越高；8K 单张 PNG 约 127MB、生成约 100 秒。",
+        "enum": [
+          "2K",
+          "4K",
+          "8K",
+          "2k",
+          "4k",
+          "8k"
+        ],
+        "type": "string"
+      },
+      "sequential_image_generation": {
+        "default": "disabled",
+        "description": "auto = 组图（一次生成一组内容关联的图）；disabled 或不传 = 单图。",
+        "enum": [
+          "auto",
+          "disabled"
+        ],
+        "type": "string"
+      },
+      "sequential_image_generation_options": {
+        "description": "组图选项，sequential_image_generation=auto 时必填。",
+        "properties": {
+          "max_images": {
+            "description": "组图张数 2~4（组图模式必填；暂不支持 auto 与更多张数）。",
+            "maximum": 4,
+            "minimum": 2,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_images"
+        ],
+        "type": "object"
+      },
+      "size": {
+        "default": "auto",
+        "description": "宽高比；auto 按内容 / 参考图决定。不支持像素尺寸。",
+        "enum": [
+          "auto",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "webhook": {
+        "description": "可选的任务完成回调地址。",
+        "format": "uri",
+        "type": "string"
+      },
+      "webhook_secret": {
+        "description": "可选的回调签名密钥；传了则优先于控制台配置的密钥，用于计算 X-Webhook-Signature。",
+        "maxLength": 256,
+        "minLength": 8,
+        "type": "string"
+      }
+    },
+    "required": [
+      "model"
+    ],
+    "title": "kling-v4-image image_generation request",
+    "type": "object"
+  },
+  "model": "kling-v4-image",
+  "object": "model.input_schema",
+  "operation": "image_generation",
+  "response_contract": {
+    "header": "X-APIMart-Response-Version",
+    "version": "2026-07-27"
+  },
+  "schema_version": "2026-07-30",
+  "source": "task_model_registry"
+}

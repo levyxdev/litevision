@@ -218,7 +218,8 @@ function waitForTasks(tasks: SubmittedTasks, svg: boolean, target: ModelTarget, 
   };
 }
 
-const schemaResponse = z.object({ parameters: z.object({ input_schema: z.unknown() }).optional() });
+/** `GET /models/{model}/schema` answers with the request's JSON Schema at the top level, beside its endpoint and version. */
+const schemaResponse = z.object({ input_schema: z.unknown() });
 
 const modelListSchema = z.object({
   data: z.array(z.object({ id: z.string(), category: z.string().optional() })),
@@ -246,15 +247,16 @@ async function fetchModelIds(target: ProviderTarget, http: HttpTransport): Promi
 
 export const apimart: ProtocolAdapter = {
   async fetchModelInfo(target, http) {
+    // APIMart answers most model ids with one generic schema, so the Parameter Guide wins wherever it covers the model
+    // id, and the schema only fills the gaps (ADR 0019).
+    if (apimartGuide(target.modelId) !== undefined) return undefined;
     const response = await http(`${baseUrlOf(target)}/models/${encodeURIComponent(target.modelId)}/schema`, {
       headers: headers(target.credential),
     });
     if (response.status === 404) return undefined;
     if (!response.ok) throw await errorOf(response, target.providerId);
-    const body: unknown = await response.json();
-    // The single-model answer has the same shape as one item of the model list; tolerate it wrapped in `data`.
-    const item = schemaResponse.safeParse((body as { data?: unknown } | null)?.data ?? body);
-    const parameterSchema = item.success ? item.data.parameters?.input_schema : undefined;
+    const parsed = schemaResponse.safeParse(await response.json());
+    const parameterSchema = parsed.success ? parsed.data.input_schema : undefined;
     return parameterSchema === undefined ? undefined : { parameterSchema };
   },
 
