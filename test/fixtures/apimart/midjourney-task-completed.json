@@ -1,0 +1,28 @@
+{
+  "code": 200,
+  "data": {
+    "actual_time": 83,
+    "billing_status": "settled",
+    "completed": 1797783180,
+    "cost": 0.05504,
+    "created": 1797783097,
+    "credits_cost": 0.5504,
+    "estimated_time": 100,
+    "id": "task_01MAA3J3Z2TGHK66AVS0CJ8XA6",
+    "progress": 100,
+    "result": {
+      "images": [
+        {
+          "expires_at": 1798042380,
+          "url": [
+            "https://getapib.org/image/9998202216820476-cfbb1970-e984-4e78-bb33-9b20a7d888b4-image_task_01MAA3J3Z2TGHK66AVS0CJ8XA6_0.png",
+            "https://getapib.org/image/9998202216819298-b00642e5-7dcc-4c68-ab5b-78e03ef9b950-image_task_01MAA3J3Z2TGHK66AVS0CJ8XA6_1.png",
+            "https://getapib.org/image/9998202216821619-bfcce24a-0b38-4a65-8e60-7326998a3918-image_task_01MAA3J3Z2TGHK66AVS0CJ8XA6_2.png",
+            "https://getapib.org/image/9998202216819097-35755c21-eea0-4ddc-9005-d9fc9996f0f5-image_task_01MAA3J3Z2TGHK66AVS0CJ8XA6_3.png"
+          ]
+        }
+      ]
+    },
+    "status": "completed"
+  }
+}

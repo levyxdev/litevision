@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalid_request_error",
+    "message": "hd and draft cannot be used together",
+    "param": "",
+    "type": "invalid_request_error"
+  }
+}

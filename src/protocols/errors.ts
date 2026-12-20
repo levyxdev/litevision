@@ -50,7 +50,7 @@ export interface ProviderErrorResponse {
 
 const patterns: Array<[ProviderErrorKind, RegExp]> = [
   ["balance", /insufficient|quota|billing|balance|credit|payment/i],
-  ["refusal", /moderation|content.?policy|safety|nsfw|blocked|prohibited/i],
+  ["refusal", /moderation|content.?policy|safety|nsfw|blocked|banned|prohibited/i],
   ["auth", /api.?key|unauthori[sz]ed|unauthenticated|authentication|permission.?denied|forbidden/i],
   ["rate_limit", /rate.?limit|too.?many.?requests/i],
 ];

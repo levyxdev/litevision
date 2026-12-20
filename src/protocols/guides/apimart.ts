@@ -223,6 +223,51 @@ const nanoBanana3: ParameterGuide = {
   formatField: "output_format",
 };
 
+
+const notOnNiji8 = "Not taken by Niji 8, whose task then fails (refunded).";
+
+const midjourney: ParameterGuide = {
+  family: "Midjourney on APIMart",
+  parameters: [
+    { name: "size", values: 'aspect ratio, e.g. "1:1", "16:9", "9:16" (--ar); Niji 8 takes 1:14 to 14:1.', default: "1:1", price: "no effect." },
+    { name: "version", values: '"8.2", "8.1", "7", "6.1", "5.2", "5.1", or "niji 8" (--v / --niji); with niji: true, "8", "7" or "6" is a Niji version.', default: "the Provider picks", price: "billed per version." },
+    { name: "niji", values: 'true for Niji (--niji); alone it means Niji 7, so Niji 8 needs version "8" too.', default: "false", price: "billed per version." },
+    { name: "speed", values: 'relax, fast, turbo; v8.x and Niji 8 run and bill turbo as fast.', default: "relax", price: "fast and turbo cost more; a v8.2 fast Imagine cost about $0.055 in December 2026." },
+    { name: "stylize", values: "0–1000 (--s).", default: "the Provider picks", price: "no effect." },
+    { name: "chaos", values: "0–100 (--c).", default: "0", price: "no effect." },
+    { name: "weird", values: "0–3000 (--w).", default: "0", price: "no effect." },
+    { name: "raw", values: 'true for Raw mode (--raw, v5.1+). v8.2 takes raw: true, not style: "raw".', default: "false", price: "no effect." },
+    { name: "style", values: 'a style preset of the version (--style); Niji 8 also takes "raw".', default: "none", price: "no effect." },
+    { name: "quality", values: `"0.25", "0.5", "1", "2", as a string (--q). ${notOnNiji8}`, default: "the Provider picks", price: "not documented." },
+    { name: "hd", values: "true for native HD on v8.1, v8.2, Niji 8 (--hd); alone it selects v8.1. Not with draft.", default: "false", price: "not documented." },
+    { name: "draft", values: "true for draft mode on v7, v8.1, v8.2, Niji 8 (--draft): 24 low-resolution images instead of 4. Not with hd.", default: "false", price: "not documented." },
+    { name: "sref", values: "style reference: image links, numeric style codes or random, a string or an array (--sref).", default: "none", price: "no effect." },
+    { name: "sw", values: "style weight 0–1000 (--sw).", default: "the Provider picks", price: "no effect." },
+    { name: "cref", values: `character reference link (--cref), with cw 0–100. ${notOnNiji8}`, default: "none", price: "no effect." },
+    { name: "seed", values: "any integer (--seed).", default: "random", price: "no effect." },
+    { name: "negative_prompt", values: 'what to leave out, e.g. "ugly, blurry" (--no).', default: "none", price: "no effect." },
+    { name: "iw", values: "image prompt weight, 0–2 on Niji, 0–3 otherwise (--iw).", default: "the Provider picks", price: "no effect." },
+    { name: "tile", values: "true for a seamless tile (--tile).", default: "false", price: "no effect." },
+    { name: "extra", values: "any further --flags, appended to the prompt as written.", default: "none", price: "depends on the flags." },
+    references("links or data URIs; on 8.2, 8.1 and Niji 8, 1–4"),
+    {
+      name: "n",
+      values: "4 images per Imagine, the 2×2 grid's four images; litevision submits as many Imagines as it takes to reach `n`.",
+      default: "1 (one Imagine, four images)",
+      price: "each Imagine is billed.",
+    },
+  ],
+  sources: [page("midjourney/imagine"), page("midjourney/generation"), pricing],
+  checked: "2026-12-20",
+  notes: [
+    "Flags in the prompt (--ar 16:9 --v 8.2) also work; the structured fields override them.",
+    "Niji 8 does not take quality, stop, cref / cw or dref / dw: the task fails with the flag named and is refunded.",
+    "The four images are the grid's U1–U4 at full size (1024x1024 for 1:1 on v8.2); no upscale is needed.",
+    pricingNote,
+  ],
+  shapeFields: ["size"],
+};
+
 const entries: Array<{ matches: RegExp; guide: ParameterGuide }> = [
   { matches: /^gpt-image-2\.[56]-ext$/, guide: gptImageExt },
   { matches: /^gpt-image-2\.5-(flare|sunburst)$/, guide: gptImage25 },
@@ -315,6 +360,7 @@ const entries: Array<{ matches: RegExp; guide: ParameterGuide }> = [
   { matches: /^flux-2-(flex|pro|max)$/, guide: flux2 },
   { matches: /^flux-kontext-(pro|max)$/, guide: fluxKontext },
   { matches: /^flux-3-image$/, guide: flux3 },
+  { matches: /^midjourney$/, guide: midjourney },
 ];
 
 export const apimartGuide = (modelId: string): ParameterGuide | undefined => guideFor(entries, modelId);

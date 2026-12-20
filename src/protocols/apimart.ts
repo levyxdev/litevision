@@ -20,7 +20,8 @@ import { gatherTaskImages, tasksFromHandle, tasksHandle, tasksHandleSchema, type
 
 /**
  * APIMart (https://docs.apimart.ai/en): asynchronous. A Job is one or more tasks submitted to `/images/generations`,
- * each polled at `/tasks/{task_id}` until it completes. Result links expire after 24 hours, so the Job runner
+ * or to a model's own route such as Midjourney's `/midjourney/generations`, each polled at `/tasks/{task_id}` until it
+ * completes. Result links expire after 24 hours, so the Job runner
  * downloads them as soon as a task completes. Every model has its own docs page and request fields; this Protocol sets
  * only the fields they share and passes the rest through from `provider_options`.
  */
@@ -56,9 +57,18 @@ const taskSchema = z.object({
           .optional(),
       })
       .nullish(),
-    error: errorSchema.shape.error.nullish(),
+    error: errorSchema.shape.error.extend({ reason: z.string().nullish() }).nullish(),
   }),
 });
+
+/**
+ * The Midjourney prompt flags a failed task's message names, e.g. `q` and `quality` in "--q / --quality is not
+ * supported by niji 8": the fields it rejected, which its other words (here `niji`) are not.
+ */
+const flagsNamed = (message = "") => [...new Set([...message.matchAll(/--([a-z]+)/gi)].map((match) => match[1]!.toLowerCase()))];
+
+/** What APIMart appends to the error of a refunded task; it says nothing about why the task failed. */
+const refundNote = /\s*Any deducted quota has been refunded automatically\.?/i;
 
 const resumeSchema = tasksHandleSchema.extend({ svg: z.boolean().optional() });
 
@@ -74,6 +84,11 @@ interface KnownModel {
   docsPage: string;
   /** True when one task makes all `n` images; otherwise each image is its own task. */
   batches: boolean;
+  /**
+   * A model served on a route of its own rather than `/images/generations`, which names the model itself and makes a
+   * fixed number of images per task: a Job submits as many tasks as it takes to reach `n` (ADR 0010).
+   */
+  route?: { path: string; imagesPerTask: number };
 }
 
 /**
@@ -94,6 +109,8 @@ const knownModels: KnownModel[] = [
   { matches: /^(gemini-3-pro-image-preview(-official)?|nano-banana-pro(-ext)?)$/, docsPage: "gemini-3-pro/generation", batches: false },
   // Seedream takes `n` up to 15, but text-to-image alone cannot make several in one task, so each image is its own.
   { matches: /^seedream-4[.-]5$/i, docsPage: "seedream-4.5/generation", batches: false },
+  // Only `/midjourney/generations` bills an Imagine; `/images/generations` answers that `midjourney` has no price (#84).
+  { matches: /^midjourney$/, docsPage: "midjourney/imagine", batches: false, route: { path: "midjourney/generations", imagesPerTask: 4 } },
 ];
 
 const known = (modelId: string) => knownModels.find((model) => model.matches.test(modelId));
@@ -137,6 +154,7 @@ async function uploadReference(reference: ReferenceImage, target: ModelTarget, h
 }
 
 async function submitTask(
+  path: string,
   body: Record<string, unknown>,
   options: readonly string[],
   target: ModelTarget,
@@ -148,7 +166,7 @@ async function submitTask(
     headers: { ...headers(target.credential), "content-type": "application/json" },
     body: JSON.stringify(body),
   };
-  const response = await sendToProvider(http, target.providerId, `${baseUrlOf(target)}/images/generations`, init, { context });
+  const response = await sendToProvider(http, target.providerId, `${baseUrlOf(target)}/${path}`, init, { context });
   if (!response.ok) throw await errorOf(response, target.providerId, options);
   const parsed = submittedSchema.safeParse(await response.json().catch(() => undefined));
   if (!parsed.success) throw providerError("other", target.providerId, "its answer to the submission had no task id.");
@@ -175,12 +193,16 @@ async function pollTask(taskId: string, svg: boolean, target: ModelTarget, http:
     }
     if (task.status === "failed") {
       const error = task.error ?? undefined;
-      const kind = classifyProviderError({
-        status: typeof error?.code === "number" ? error.code : 0,
-        codes: [error?.type],
-        message: error?.message,
-      });
-      throw providerError(kind, target.providerId, error?.message ?? `task ${taskId} failed.`);
+      // A Midjourney task fails this way on a field its version does not take, e.g. `quality` on Niji 8 (#84).
+      const kind =
+        error?.reason === "invalid_parameter"
+          ? "rejected_option"
+          : classifyProviderError({
+              status: typeof error?.code === "number" ? error.code : 0,
+              codes: [error?.type],
+              message: error?.message?.replace(refundNote, ""),
+            });
+      throw providerError(kind, target.providerId, error?.message ?? `task ${taskId} failed.`, kind === "rejected_option" ? flagsNamed(error?.message) : []);
     }
     if (task.status === "cancelled") throw providerError("other", target.providerId, `task ${taskId} was cancelled.`);
     // "pending" or "processing".
@@ -248,17 +270,18 @@ export const apimart: ProtocolAdapter = {
   reservedOptions: ["model", "prompt", "image_urls"],
 
   async submit(request, target, http, context) {
-    const batches = known(target.modelId)?.batches ?? false;
+    const model = known(target.modelId);
     // Every upload finishes before any generation request, so a failed one costs nothing.
     const imageUrls = await Promise.all(request.references.map((reference) => uploadReference(reference, target, http, context)));
-    const body = {
-      model: target.modelId,
-      prompt: request.prompt,
-      n: batches ? request.n : 1,
-      ...(imageUrls.length === 0 ? {} : { image_urls: imageUrls }),
-      ...request.providerOptions,
-    };
-    const settled = await Promise.allSettled(Array.from({ length: batches ? 1 : request.n }, () => submitTask(body, Object.keys(request.providerOptions), target, http, context)));
+    const references = imageUrls.length === 0 ? {} : { image_urls: imageUrls };
+    const route = model?.route;
+    const batches = model?.batches ?? false;
+    const [path, body, taskCount] =
+      route === undefined
+        ? ["images/generations", { model: target.modelId, prompt: request.prompt, n: batches ? request.n : 1, ...references, ...request.providerOptions }, batches ? 1 : request.n]
+        : [route.path, { prompt: request.prompt, ...references, ...request.providerOptions }, Math.ceil(request.n / route.imagesPerTask)];
+    const options = Object.keys(request.providerOptions);
+    const settled = await Promise.allSettled(Array.from({ length: taskCount }, () => submitTask(path, body, options, target, http, context)));
     const taskIds = settled.flatMap((outcome) => (outcome.status === "fulfilled" ? [outcome.value] : []));
     const failures = settled.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as Error] : []));
     if (taskIds.length === 0) throw failures[0]!;

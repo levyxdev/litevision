@@ -492,3 +492,139 @@ describe("asynchronous Jobs", () => {
     expect(textOf(job)).toContain('no Job "no-such-job"');
   });
 });
+
+describe("Midjourney on APIMart (#84)", () => {
+  const mjSubmitUrl = `POST ${base}/midjourney/generations`;
+  const mjTaskId = "task_01MAA3J3Z2TGHK66AVS0CJ8XA6";
+  const gridImages = [0, 1, 2, 3].map(
+    (index) => `https://getapib.org/image/${["9998202216820476-cfbb1970-e984-4e78-bb33-9b20a7d888b4", "9998202216819298-b00642e5-7dcc-4c68-ab5b-78e03ef9b950", "9998202216821619-bfcce24a-0b38-4a65-8e60-7326998a3918", "9998202216819097-35755c21-eea0-4ddc-9005-d9fc9996f0f5"][index]}-image_${mjTaskId}_${index}.png`,
+  );
+  const mjSubmits = (harness: Harness) => harness.requests.filter((request) => `${request.method} ${request.url}` === mjSubmitUrl);
+
+  /** One APIMart Provider with the `midjourney` Model, answered with the live captures of a v8.2 Imagine. */
+  const midjourneySetup = (routes: HarnessOptions["routes"] = {}): HarnessOptions =>
+    apimartSetup(
+      {
+        [mjSubmitUrl]: recorded("apimart/midjourney-submitted.json"),
+        [taskUrl(mjTaskId)]: sequence("apimart/midjourney-task-processing.json", "apimart/midjourney-task-completed.json"),
+        ...Object.fromEntries(gridImages.map((url) => [`GET ${url}`, png])),
+        ...routes,
+      },
+      "midjourney",
+    );
+
+  test("an Imagine goes to its own route and brings back the four images of the grid as four results", async () => {
+    harness = await startHarness(midjourneySetup());
+    const result = await generate(harness, { provider_options: { version: "8.2", speed: "fast", size: "1:1" } });
+
+    expect(result.isError, textOf(result)).toBeFalsy();
+    const output = result.structuredContent as unknown as GenerateResult;
+    expect(output.files).toHaveLength(4);
+    expect(output.shortfall).toBeUndefined();
+    expect(submits(harness)).toHaveLength(0);
+    expect(mjSubmits(harness)).toHaveLength(1);
+    expect(mjSubmits(harness)[0]!.headers.get("authorization")).toBe(`Bearer ${apiKey}`);
+    expect(await mjSubmits(harness)[0]!.json()).toEqual({ prompt: "a red fox", version: "8.2", speed: "fast", size: "1:1" });
+    expect((await readHistory(harness))[0]).toMatchObject({ outcome: "completed", cost: 0.05504 });
+  });
+
+  test.each([
+    [1, 1],
+    [4, 1],
+    [5, 2],
+  ])("`n` of %i submits as many Imagines as it takes to make that many images: %i", async (n, imagines) => {
+    harness = await startHarness(midjourneySetup());
+    const output = (await generate(harness, { n })).structuredContent as unknown as GenerateResult;
+
+    expect(mjSubmits(harness)).toHaveLength(imagines);
+    expect(await mjSubmits(harness)[0]!.json()).toEqual({ prompt: "a red fox" });
+    expect(output.files).toHaveLength(imagines * 4);
+    expect(output.shortfall).toBeUndefined();
+  });
+
+  test("a reference image is uploaded through APIMart and sent as a link in `image_urls`", async () => {
+    harness = await startHarness(midjourneySetup({ [uploadUrl]: () => Response.json({ url: "https://upload.apimart.ai/f/ref.png" }) }));
+    await writeFile(join(harness.cwd, "fox.png"), tinyPng);
+    const result = await generate(harness, { references: ["fox.png"] });
+
+    expect(result.isError, textOf(result)).toBeFalsy();
+    expect(await mjSubmits(harness)[0]!.json()).toEqual({ prompt: "a red fox", image_urls: ["https://upload.apimart.ai/f/ref.png"] });
+  });
+
+  test("a task that fails on an invalid parameter is a rejected option, and the option it names is Rejected", async () => {
+    harness = await startHarness(
+      midjourneySetup({ [taskUrl(mjTaskId)]: recorded("apimart/midjourney-task-failed-niji8-quality.json") }),
+    );
+    const result = await generate(harness, { provider_options: { niji: true, version: "8", quality: "2" } });
+
+    expect(result.isError).toBe(true);
+    const text = textOf(result);
+    expect(text).toContain('Provider "apimart" rejected an option');
+    expect(text).toContain("--q / --quality is not supported by niji 8");
+    expect(text).toContain("https://docs.apimart.ai/en/api-reference/images/midjourney/imagine");
+    expect((await readHistory(harness))[0]).toMatchObject({ outcome: "failed", error: { kind: "rejected_option" } });
+
+    const listed = await harness.client.callTool({ name: "list_models", arguments: { model: "gpt2" } });
+    const [model] = (listed.structuredContent as { models: any[] }).models;
+    expect(model.option_statuses.rejected).toEqual([expect.objectContaining({ options: { quality: "2" } })]);
+  });
+
+  test("a refunded task is not mistaken for a lack of balance: a banned prompt is still a refusal", async () => {
+    harness = await startHarness(
+      midjourneySetup({
+        [taskUrl(mjTaskId)]: async (request) => {
+          const body: any = await (await recorded("apimart/midjourney-task-failed-niji8-quality.json")(request)).json();
+          body.data.error = { code: "task_failed", type: "task_failed", message: "Banned prompt detected. Any deducted quota has been refunded automatically." };
+          return Response.json(body);
+        },
+      }),
+    );
+    const result = await generate(harness);
+
+    expect(result.isError).toBe(true);
+    expect((await readHistory(harness))[0]).toMatchObject({ outcome: "failed", error: { kind: "refusal" } });
+  });
+
+  test("an interrupted Imagine is picked up after a restart without being submitted again", async () => {
+    let done = false;
+    const task: Route = (request) =>
+      recorded(done ? "apimart/midjourney-task-completed.json" : "apimart/midjourney-task-processing.json")(request);
+    harness = await startHarness({ ...midjourneySetup({ [taskUrl(mjTaskId)]: task }), waitLimitMs: 40 });
+    const { job_id, status } = (await generate(harness)).structuredContent as unknown as GenerateResult;
+    expect(status).toBe("running");
+
+    await harness.restart();
+    done = true;
+    const job = await getJob(harness, job_id);
+
+    expect(job.isError, textOf(job)).toBeFalsy();
+    expect((job.structuredContent as unknown as GenerateResult).files).toHaveLength(4);
+    expect(mjSubmits(harness)).toHaveLength(1);
+  });
+
+  test("list_models gives the Midjourney Parameter Guide, with the Imagine docs and the Niji 8 and v8.2 limits", async () => {
+    harness = await startHarness(midjourneySetup({ [schemaUrl("midjourney")]: recorded("apimart/invalid-api-key.json", 404) }));
+    const result = await harness.client.callTool({ name: "list_models", arguments: { model: "gpt2" } });
+
+    const [model] = (result.structuredContent as { models: any[] }).models;
+    expect(model.docs_url).toBe("https://docs.apimart.ai/en/api-reference/images/midjourney/imagine");
+    const guide = model.parameter_guide;
+    expect(guide.family).toBe("Midjourney on APIMart");
+    expect(guide.parameters.map((parameter: { name: string }) => parameter.name)).toEqual(
+      expect.arrayContaining(["size", "version", "niji", "speed", "stylize", "chaos", "weird", "raw", "hd", "draft", "sref", "sw", "seed", "negative_prompt", "quality", "image_urls"]),
+    );
+    expect(guide.parameters.find((parameter: { name: string }) => parameter.name === "n").values).toContain("4 images per Imagine");
+    const text = JSON.stringify(guide);
+    expect(text).toContain("Niji 8");
+    expect(text).toContain("raw: true");
+  });
+
+  test("a submission refused for a combination of fields is a rejected option", async () => {
+    harness = await startHarness(midjourneySetup({ [mjSubmitUrl]: recorded("apimart/midjourney-hd-draft.json", 400) }));
+    const result = await generate(harness, { provider_options: { hd: true, draft: true } });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("hd and draft cannot be used together");
+    expect((await readHistory(harness))[0]).toMatchObject({ outcome: "failed", error: { kind: "rejected_option" } });
+  });
+});

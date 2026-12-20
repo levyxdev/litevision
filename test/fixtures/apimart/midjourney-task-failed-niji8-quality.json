@@ -1,0 +1,22 @@
+{
+  "code": 200,
+  "data": {
+    "actual_time": 0,
+    "billing_status": "refunded",
+    "completed": 1797783251,
+    "cost": 0,
+    "created": 1797783251,
+    "credits_cost": 0,
+    "error": {
+      "code": "task_failed",
+      "message": "--q / --quality is not supported by niji 8 (upstream will reject it). Any deducted quota has been refunded automatically.",
+      "param": "",
+      "reason": "invalid_parameter",
+      "type": "task_failed"
+    },
+    "estimated_time": 100,
+    "id": "task_01MAA3PTNNBSVWV8MGW2NJN6BE",
+    "progress": 100,
+    "status": "failed"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "code": 200,
+  "data": {
+    "billing_status": "held",
+    "cost": 0.05504,
+    "created": 1797783097,
+    "credits_cost": 0.5504,
+    "estimated_time": 100,
+    "id": "task_01MAA3J3Z2TGHK66AVS0CJ8XA6",
+    "progress": 0,
+    "status": "processing"
+  }
+}
