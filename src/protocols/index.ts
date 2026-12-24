@@ -7,7 +7,6 @@ import { gemini } from "./gemini.ts";
 import { openaiImages } from "./openai-images.ts";
 import type { ProtocolAdapter } from "./protocol.ts";
 import { sdcpp } from "./sdcpp.ts";
-import { together } from "./together.ts";
 import { venice } from "./venice.ts";
 
 const adapters: Record<string, ProtocolAdapter> = {
@@ -16,7 +15,6 @@ const adapters: Record<string, ProtocolAdapter> = {
   apimart,
   apimodels,
   venice,
-  together,
   sdcpp,
 };
 

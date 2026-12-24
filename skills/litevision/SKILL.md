@@ -33,7 +33,7 @@ You cannot hear a track. Report its lyrics, format and length, and leave how it 
 
 Each Model names them its own way: `{ "size": "2048x1152" }` for GPT Image, `{ "response_format": { "aspect_ratio": "16:9", "image_size": "2K" } }` for Gemini, `{ "resolution": "1080P", "ratio": "9:16", "seconds": "10" }` for Wan 2.7. Leave them out and the Provider's defaults apply. Weigh the Parameter Guide's prices: on some Models a larger size costs no more.
 
-An edit keeps the first Reference's aspect ratio unless the User asks for another shape. GPT Image (`size` left out or `auto`) and Gemini keep it on their own; other Models may fall back to a fixed size (Together: 1024x1024, cropped). For those, read the Reference's pixel size (`file image.jpg`) and send the Model's allowed size closest to its ratio, from the Parameter Guide.
+An edit keeps the first Reference's aspect ratio unless the User asks for another shape. GPT Image (`size` left out or `auto`) and Gemini keep it on their own; other Models may fall back to a fixed size. For those, read the Reference's pixel size (`file image.jpg`) and send the Model's allowed size closest to its ratio, from the Parameter Guide.
 
 ## Ask for one image
 
@@ -70,7 +70,7 @@ Propose new Model Notes when a Rating or Pick shows something the Model's Notes 
 - OpenAI, Image prompting: https://developers.openai.com/api/docs/guides/image-prompting
 - Google, Nano Banana image generation, "Prompting guide and strategies": https://ai.google.dev/gemini-api/docs/image-generation
 - Google, Lyria music generation and prompt guide: https://ai.google.dev/gemini-api/docs/music-generation, https://ai.google.dev/gemini-api/docs/lyria-prompt-guide
-- Black Forest Labs, Prompting Basics and Technical Parameters: https://docs.bfl.ai/guides/prompting_unified_basics, https://docs.bfl.ai/guides/prompting_unified_technical; Together AI, FLUX quickstart, "Prompting best practices": https://docs.together.ai/docs/quickstart-flux
+- Black Forest Labs, Prompting Basics and Technical Parameters: https://docs.bfl.ai/guides/prompting_unified_basics, https://docs.bfl.ai/guides/prompting_unified_technical
 - ByteDance, Seedream 4.0-4.5 prompt guide: https://docs.byteplus.com/en/docs/modelark/seedream-4-0-5-0-prompt-guide
 
 Other makers' Models follow the same advice; their Model Notes record where one departs from it.

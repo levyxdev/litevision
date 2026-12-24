@@ -53,7 +53,6 @@ The page listens on `127.0.0.1` only, behind a one-time token, and shuts down af
    | `gemini` | Google's Gemini API (Interactions API), images and music (Lyria) |
    | `venice` | Venice |
    | `apimart` | APIMart, images and music (`flowmusic`, `ai-music`) |
-   | `together` | Together AI, for Models added before it stopped offering image and video models: its model list has had none since December 2026, and it removes the last of them on 2027-01-04 ([Deprecations](https://docs.together.ai/docs/deprecations)). The settings page no longer suggests it as a Provider. |
    | `apimodels` | APIMODELS (apimodels.app), images and videos. Image Models make one image per request, so litevision sends several a few seconds apart: APIMODELS answers an identical request within 5 seconds with the one it already has. Video Models that work from a video or a sound (lip-sync, upscaling) are not supported. |
    | `sdcpp` | Local Models, which only `litevision local install` adds (see below), with no API key or base URL. The model id is a recipe in the Runtime's model folder that names the weight files. |
 

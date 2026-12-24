@@ -457,13 +457,13 @@ describe("Option Statuses (ADR 0011)", () => {
 
 describe("the Alias a new Model is prefilled with", () => {
   test("starts with the Provider id, so the same model on two Providers gets two Aliases", () => {
-    expect(suggestedAlias("together", "google/flash-image-3.1")).toBe("together-google-flash-image-3.1");
+    expect(suggestedAlias("apimodels", "gemini-3.1-flash-image")).toBe("apimodels-gemini-3.1-flash-image");
     expect(suggestedAlias("gemini", "gemini-3.1-flash-image")).toBe("gemini-3.1-flash-image");
     expect(suggestedAlias("openrouter", "google/gemini-3.1-flash-image")).toBe("openrouter-google-gemini-3.1-flash-image");
   });
 
   test("is a valid Alias, and empty until there is a model id", () => {
-    expect(suggestedAlias("together", "")).toBe("");
+    expect(suggestedAlias("apimodels", "")).toBe("");
     expect(suggestedAlias("", "gpt-image-1")).toBe("gpt-image-1");
     expect(suggestedAlias("relay", " /black-forest-labs/FLUX.1 [pro] ")).toBe("relay-black-forest-labs-FLUX.1-pro");
     expect(suggestedAlias("relay", "x".repeat(80))).toBe("relay-" + "x".repeat(58));

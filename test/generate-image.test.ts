@@ -321,14 +321,12 @@ describe("reference image order", () => {
     }
   });
 
-  test("the image tools say FLUX.1 Kontext takes only the first; generate_video says its frames are not among them", async () => {
+  test("generate_video says its frames are not among the reference images", async () => {
     harness = await startHarness();
     const { tools } = await harness.client.listTools();
     const references = (name: string) =>
       (tools.find((tool) => tool.name === name)!.inputSchema.properties as Record<string, { description: string }>).references!.description;
-    expect(references("generate_image")).toContain("FLUX.1 Kontext on Together takes only the first");
-    expect(references("generate_comparison")).toContain("FLUX.1 Kontext on Together takes only the first");
-    expect(references("generate_video")).not.toContain("FLUX.1 Kontext");
+    expect(references("generate_image")).not.toContain("first_frame");
     expect(references("generate_video")).toContain("`first_frame` and `last_frame` are not among them");
   });
 });

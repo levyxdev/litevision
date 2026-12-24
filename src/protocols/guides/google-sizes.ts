@@ -1,15 +1,14 @@
 import type { TierSizes } from "../parameter-guide.ts";
 
 /**
- * Google's native sizes for its Gemini image models, from its image generation guide, shared by the Gemini and the
- * Together Parameter Guides.
+ * Google's native sizes for its Gemini image models, from its image generation guide, for the Gemini Parameter Guide.
  */
 
 /**
  * Google's sizes per ratio at 512, 1K, 2K and 4K, as given for Gemini 3.1 Flash Image. Gemini 3 Pro Image's are its 1K,
  * 2K and 4K columns.
  */
-export const googleSizes: Array<[ratio: string, ...sizes: string[]]> = [
+const googleSizes: Array<[ratio: string, ...sizes: string[]]> = [
   ["1:1", "512x512", "1024x1024", "2048x2048", "4096x4096"],
   ["1:4", "256x1024", "512x2048", "1024x4096", "2048x8192"],
   ["1:8", "192x1536", "384x3072", "768x6144", "1536x12288"],
@@ -49,7 +48,7 @@ export const nanoBanana3TierSizes: TierSizes = Object.fromEntries(
 );
 
 /** The tiers of {@link googleSizes}'s columns, as Gemini's `image_size` writes them. */
-export const googleTiers = ["512", "1K", "2K", "4K"];
+const googleTiers = ["512", "1K", "2K", "4K"];
 
 /**
  * The sizes of the given tiers at the given ratios, by tier and then ratio, for a guide's `tierSizes`. Google's 21:9 at

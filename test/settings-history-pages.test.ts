@@ -85,7 +85,7 @@ describe("GET /api/jobs, filtered", () => {
     jobRecord("fox", 1),
     jobRecord("owl", 2, { outcome: "failed", error: { kind: "other", message: "timed out" } }),
     jobRecord("old", 3, { model: "dalle-old", modelId: "dall-e-3" }),
-    jobRecord("clip", 4, { model: "wan", modality: "video", provider: "together", protocol: "together", modelId: "wan" }),
+    jobRecord("clip", 4, { model: "h3", modality: "video", provider: "apimodels", protocol: "apimodels", modelId: "minimax-h3-lite" }),
     jobRecord("legacy", 5, { modality: undefined }),
     jobRecord("busy", 6, { outcome: "running" }),
     jobRecord("cmp-a", 7, { comparison: "cmp" }),
@@ -98,7 +98,7 @@ describe("GET /api/jobs, filtered", () => {
     expect(ids(listed)).toEqual(["cmp-b", "old"]);
     expect(listed).toMatchObject({ total: 2, totalJobs: 2 });
     expect(listed.jobs[0]!.comparison).toMatchObject({ id: "cmp", size: 2 });
-    expect(listed.aliases).toEqual(["dalle-old", "gpt-image", "wan"]);
+    expect(listed.aliases).toEqual(["dalle-old", "gpt-image", "h3"]);
   });
 
   test("by outcome and by Modality, a Job recorded before videos counting as an image", async () => {
@@ -113,7 +113,7 @@ describe("GET /api/jobs, filtered", () => {
   test("by several filters together", async () => {
     const h = await start(history);
     expect(ids(await page(h, "?model=gpt-image&outcome=completed&modality=image"))).toEqual(["cmp-a", "legacy", "fox"]);
-    const none = await page(h, "?model=wan&outcome=failed");
+    const none = await page(h, "?model=h3&outcome=failed");
     expect(none).toMatchObject({ jobs: [], total: 0, totalJobs: 0, nextOffset: null });
   });
 

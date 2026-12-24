@@ -631,16 +631,14 @@ const waitSchema = z
  * `references` is a flat list with no role per image: the prompt says what each is for, and litevision sends the prompt
  * verbatim (ADR 0010). So the order is the one thing litevision guarantees about them.
  */
-function referencesSchema(purpose: string, caveat: string) {
+function referencesSchema(purpose: string, caveat = "") {
   return z
     .array(z.string().min(1))
     .default([])
     .describe(
-      `Local paths of reference images ${purpose}. Relative paths resolve against litevision's working directory. Sent to the Model in the order given, so the prompt can call them image 1, image 2, … and say what each is for. ${caveat}`,
+      `Local paths of reference images ${purpose}. Relative paths resolve against litevision's working directory. Sent to the Model in the order given, so the prompt can call them image 1, image 2, … and say what each is for.${caveat === "" ? "" : ` ${caveat}`}`,
     );
 }
-
-const kontextTakesFirst = "FLUX.1 Kontext on Together takes only the first.";
 
 /** How a Job's own `provider_options` meet the Model's Standing Options, which every Job sends. */
 const overStanding =
@@ -1127,7 +1125,7 @@ export function createServer(deps: ServerDeps): McpServer {
           .positive()
           .default(1)
           .describe("How many images this Job brings back: sent as the Model's own count field, or as that many requests where it has none."),
-        references: referencesSchema("to edit or draw on", kontextTakesFirst),
+        references: referencesSchema("to edit or draw on"),
         output_path: z
           .string()
           .min(1)
@@ -1249,7 +1247,7 @@ export function createServer(deps: ServerDeps): McpServer {
           .enum(modalities)
           .optional()
           .describe("image, video or music. Omit to take it from the variants' Models; when no variant names one, image."),
-        references: referencesSchema("every Job gets", kontextTakesFirst),
+        references: referencesSchema("every Job gets"),
         output_path: z
           .string()
           .min(1)

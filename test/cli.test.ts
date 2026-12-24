@@ -28,10 +28,10 @@ describe("provider set and model set", () => {
       setting: { id: "openai", baseUrl: "https://api.openai.com/v1" },
     });
     expect(
-      parseCommand(["model", "set", "wan", "--provider", "together", "--model-id", "Wan-AI/wan2.7-t2v", "--protocol", "together", "--modality", "video", "--default", "--notes", "slow", "--standing-options", '{"generate_audio":true}']),
+      parseCommand(["model", "set", "h3", "--provider", "apimodels", "--model-id", "minimax-h3-lite", "--protocol", "apimodels", "--modality", "video", "--default", "--notes", "slow", "--standing-options", '{"generate_audio":true}']),
     ).toEqual({
       kind: "model",
-      setting: { alias: "wan", provider: "together", modelId: "Wan-AI/wan2.7-t2v", protocol: "together", modality: "video", default: true, notes: "slow", standingOptions: { generate_audio: true } },
+      setting: { alias: "h3", provider: "apimodels", modelId: "minimax-h3-lite", protocol: "apimodels", modality: "video", default: true, notes: "slow", standingOptions: { generate_audio: true } },
     });
   });
 

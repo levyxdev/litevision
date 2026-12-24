@@ -165,11 +165,11 @@ describe("in Claude Code on the web", () => {
     const longNotes = "写实，便宜，但中文字写不好；'引号' 也要保留。".repeat(12).slice(0, 300);
     harness = await startHarness({ claudeCodeWeb: true });
     await call("set_provider", { id: "openai", base_url: "https://api.openai.com/v1" });
-    await call("set_provider", { id: "together", base_url: "https://api.together.ai" });
+    await call("set_provider", { id: "apimodels", base_url: "https://api.apimodels.app/v1" });
     await call("set_model", { alias: "gpt-image", provider: "openai", model_id: "gpt-image-1", protocol: "openai-images", default: true });
-    await call("set_model", { alias: "wan", provider: "together", model_id: "Wan-AI/wan2.7-t2v", protocol: "together", modality: "video", default: true });
+    await call("set_model", { alias: "h3", provider: "apimodels", model_id: "minimax-h3-lite", protocol: "apimodels", modality: "video", default: true });
     await call("update_model_notes", { model: "gpt-image", notes: longNotes });
-    const last = await call("update_standing_options", { model: "wan", standing_options: { negative_prompt: "blur, " + "x".repeat(250), generate_audio: true } });
+    const last = await call("update_standing_options", { model: "h3", standing_options: { negative_prompt: "blur, " + "x".repeat(250), generate_audio: true } });
 
     const script = (last.structuredContent as { setup_script: string }).setup_script;
     for (const line of script.split("\n")) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(200);

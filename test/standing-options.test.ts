@@ -6,10 +6,11 @@ import { mp4Of, readHistory, recorded, textOf } from "./helpers.ts";
 
 /** Standing Options (ADR 0010): request fields the User set once on a Model, merged under the Agent's `provider_options`. */
 
-const root = "https://api.together.ai";
-const imagesUrl = `POST ${root}/v1/images/generations`;
-const videosUrl = `POST ${root}/v2/videos`;
-const videoId = "01a1a5f7-aab2-741e-af5a-38d3d6b4e040";
+const openai = "https://api.openai.com/v1";
+const apimodels = "https://api.apimodels.app/v1";
+const imagesUrl = `POST ${openai}/images/generations`;
+const videoTaskId = "cmxrbo3nz0bjvoc0111c0jwkx";
+const videoTaskUrl = `GET ${apimodels}/video/generations?task_id=${videoTaskId}`;
 
 const standing = { steps: 28, guidance: 3.5, output: { format: "png", quality: 90 }, seed: 7 };
 
@@ -20,28 +21,31 @@ async function start(now = () => firstChange, routes: Record<string, ReturnType<
   harness = await startHarness({
     now,
     config: {
-      providers: [{ id: "together-ai", baseUrl: `${root}/v1` }],
+      providers: [
+        { id: "openai", baseUrl: openai },
+        { id: "apimodels", baseUrl: apimodels },
+      ],
       models: [
-        { alias: "flux2", provider: "together-ai", modelId: "black-forest-labs/FLUX.2-pro", protocol: "together", standingOptions: standing },
-        { alias: "sdxl", provider: "together-ai", modelId: "stabilityai/stable-diffusion-xl-base-1.0", protocol: "together" },
+        { alias: "flare", provider: "openai", modelId: "gpt-image-2.5-flare", protocol: "openai-images", standingOptions: standing },
+        { alias: "gpt", provider: "openai", modelId: "gpt-image-2", protocol: "openai-images" },
         {
-          alias: "wan",
-          provider: "together-ai",
-          modelId: "Wan-AI/wan2.7-t2v",
-          protocol: "together",
+          alias: "h3",
+          provider: "apimodels",
+          modelId: "minimax-h3-lite",
+          protocol: "apimodels",
           modality: "video",
           standingOptions: { generate_audio: true, negative_prompt: "blur" },
         },
       ],
-      defaultImageModel: "flux2",
-      defaultVideoModel: "wan",
+      defaultImageModel: "flare",
+      defaultVideoModel: "h3",
     },
-    credentials: { "together-ai": { apiKey: "together-test-0000secret0000" } },
+    credentials: { openai: { apiKey: "sk-test-0000secret0000" }, apimodels: { apiKey: "sk-apimodels-0000secret0000" } },
     routes: {
-      [imagesUrl]: recorded("together/images.json"),
-      [videosUrl]: recorded("together/video-submitted.json"),
-      [`GET ${root}/v2/videos/${videoId}`]: recorded("together/video-completed.json"),
-      "GET https://api.together.ai/shrt/example0000": () => new Response(mp4Of(1920, 1080, 5), { headers: { "content-type": "video/mp4" } }),
+      [imagesUrl]: recorded("openai/generations.json"),
+      [`POST ${apimodels}/video/generations`]: recorded("apimodels/video-submitted.json"),
+      [videoTaskUrl]: recorded("apimodels/video-completed.json"),
+      [`GET https://r2.apimodels.app/videos/${videoTaskId}.mp4`]: () => new Response(mp4Of(1920, 1080, 5), { headers: { "content-type": "video/mp4" } }),
       ...routes,
     },
     pollIntervalMs: 1,
@@ -82,7 +86,7 @@ describe("Standing Options (ADR 0010)", () => {
     const sent = { steps: 40, guidance: 3.5, output: { format: "png", quality: 90 } };
     expect((job!.parameters as { providerOptions: unknown }).providerOptions).toEqual(sent);
 
-    const listed = await h.client.callTool({ name: "list_models", arguments: { model: "flux2" } });
+    const listed = await h.client.callTool({ name: "list_models", arguments: { model: "flare" } });
     const [model] = (listed.structuredContent as { models: Array<{ option_statuses: { accepted: Array<{ options: unknown }> } }> }).models;
     expect(model!.option_statuses.accepted.map((status) => status.options)).toEqual(Object.entries(sent).map(([key, value]) => ({ [key]: value })));
   });
@@ -104,22 +108,22 @@ describe("Standing Options (ADR 0010)", () => {
     const h = await start();
     const result = await h.client.callTool({
       name: "generate_comparison",
-      arguments: { variants: [{ prompt: "a fox", model: "flux2" }, { prompt: "a fox", model: "sdxl" }] },
+      arguments: { variants: [{ prompt: "a fox", model: "flare" }, { prompt: "a fox", model: "gpt" }] },
     });
     expect(result.isError).toBeFalsy();
     const bodies = await sentBodies(h);
-    const flux = bodies.find((body) => body.model === "black-forest-labs/FLUX.2-pro");
-    const sdxl = bodies.find((body) => body.model === "stabilityai/stable-diffusion-xl-base-1.0");
-    expect(flux).toMatchObject({ steps: 28, guidance: 3.5, seed: 7 });
-    expect(sdxl).not.toHaveProperty("steps");
+    const flare = bodies.find((body) => body.model === "gpt-image-2.5-flare");
+    const gpt = bodies.find((body) => body.model === "gpt-image-2");
+    expect(flare).toMatchObject({ steps: 28, guidance: 3.5, seed: 7 });
+    expect(gpt).not.toHaveProperty("steps");
   });
 
   test("list_models shows each Model's Standing Options", async () => {
     const h = await start();
     const result = await h.client.callTool({ name: "list_models", arguments: {} });
     const models = (result.structuredContent as { models: Array<{ alias: string; standing_options: unknown }> }).models;
-    expect(models.find((model) => model.alias === "flux2")!.standing_options).toEqual(standing);
-    expect(models.find((model) => model.alias === "sdxl")).not.toHaveProperty("standing_options");
+    expect(models.find((model) => model.alias === "flare")!.standing_options).toEqual(standing);
+    expect(models.find((model) => model.alias === "gpt")).not.toHaveProperty("standing_options");
   });
 
   test("a generate_image result shows which options came from the Standing Options and which from the Job, and each one the Job overrode", async () => {
@@ -158,7 +162,7 @@ describe("Standing Options (ADR 0010)", () => {
   });
 
   test("a failed Job's error says which options it sent and which Standing Options it overrode", async () => {
-    const h = await start(undefined, { [imagesUrl]: recorded("together/invalid-reference-image.json", 400) });
+    const h = await start(undefined, { [imagesUrl]: recorded("openai/invalid-value.json", 400) });
     const result = await h.client.callTool({ name: "generate_image", arguments: { prompt: "a red fox", provider_options: { steps: 40 } } });
 
     expect(result.isError).toBe(true);
@@ -167,19 +171,19 @@ describe("Standing Options (ADR 0010)", () => {
   });
 
   test("a failed Comparison variant shows its options and overrides too", async () => {
-    const h = await start(undefined, { [imagesUrl]: recorded("together/invalid-reference-image.json", 400) });
+    const h = await start(undefined, { [imagesUrl]: recorded("openai/invalid-value.json", 400) });
     const result = await h.client.callTool({
       name: "generate_comparison",
-      arguments: { variants: [{ prompt: "a fox", model: "flux2", provider_options: { steps: 40 } }, { prompt: "a fox", model: "sdxl" }] },
+      arguments: { variants: [{ prompt: "a fox", model: "flare", provider_options: { steps: 40 } }, { prompt: "a fox", model: "gpt" }] },
     });
 
-    const [flux] = (result.structuredContent as { jobs: Array<{ error: string }> }).jobs;
-    expect(flux).toMatchObject({ status: "failed", options_sent: { job: { steps: 40 } }, overrides: [{ option: "steps", standing: 28, job: 40 }] });
-    expect(flux!.error).toContain("This Job overrode Standing Options: steps 28 → 40.");
+    const [flare] = (result.structuredContent as { jobs: Array<{ error: string }> }).jobs;
+    expect(flare).toMatchObject({ status: "failed", options_sent: { job: { steps: 40 } }, overrides: [{ option: "steps", standing: 28, job: 40 }] });
+    expect(flare!.error).toContain("This Job overrode Standing Options: steps 28 → 40.");
   });
 
   test("a Job that fails after its wait ends says in get_job which options it sent", async () => {
-    const h = await start(undefined, { [`GET ${root}/v2/videos/${videoId}`]: recorded("together/video-failed.json") });
+    const h = await start(undefined, { [videoTaskUrl]: recorded("apimodels/task-failed.json") });
     const started = await h.client.callTool({ name: "generate_video", arguments: { prompt: "a fox runs", provider_options: { negative_prompt: null }, wait: false } });
     const { job_id } = started.structuredContent as { job_id: string };
 
@@ -216,7 +220,7 @@ describe("Standing Options (ADR 0010)", () => {
     const started = await h.client.callTool({ name: "generate_image", arguments: { prompt: "a red fox", provider_options: { steps: 40 }, wait: false } });
     const { job_id } = started.structuredContent as { job_id: string };
     expect(started.structuredContent).toMatchObject({ status: "running", overrides: [{ option: "steps", standing: 28, job: 40 }] });
-    await h.client.callTool({ name: "update_standing_options", arguments: { model: "flux2", standing_options: { steps: 40 } } });
+    await h.client.callTool({ name: "update_standing_options", arguments: { model: "flare", standing_options: { steps: 40 } } });
 
     const result = await h.client.callTool({ name: "get_job", arguments: { job_id } });
     expect(result.structuredContent).toMatchObject({
@@ -237,11 +241,11 @@ describe("Standing Options (ADR 0010)", () => {
 
     const comparison = await h.client.callTool({
       name: "generate_comparison",
-      arguments: { variants: [{ prompt: "a fox", model: "flux2" }, { prompt: "a fox", model: "sdxl", provider_options: { steps: 30 } }] },
+      arguments: { variants: [{ prompt: "a fox", model: "flare" }, { prompt: "a fox", model: "gpt", provider_options: { steps: 30 } }] },
     });
-    const [flux, sdxl] = (comparison.structuredContent as { jobs: unknown[] }).jobs;
-    expect((flux as { options_sent: unknown }).options_sent).toEqual({ standing });
-    expect((sdxl as { options_sent: unknown }).options_sent).toEqual({ job: { steps: 30 } });
+    const [flare, gpt] = (comparison.structuredContent as { jobs: unknown[] }).jobs;
+    expect((flare as { options_sent: unknown }).options_sent).toEqual({ standing });
+    expect((gpt as { options_sent: unknown }).options_sent).toEqual({ job: { steps: 30 } });
   });
 
   test("no tool description models a price option such as quality: high", async () => {
@@ -269,11 +273,11 @@ describe("update_standing_options", () => {
 
   test("replaces a Model's Standing Options whole, keeps the previous version and records the Agent and when; later Jobs send the new ones", async () => {
     const h = await start();
-    const result = await update({ model: "flux2", standing_options: { steps: 40 } });
+    const result = await update({ model: "flare", standing_options: { steps: 40 } });
 
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toEqual({
-      model: "flux2",
+      model: "flare",
       standing_options: { steps: 40 },
       previous_standing_options: standing,
       changed: true,
@@ -281,11 +285,11 @@ describe("update_standing_options", () => {
       changed_at: firstChange.toISOString(),
     });
     expect(textOf(result)).toContain(JSON.stringify(standing));
-    expect(await stored("flux2")).toMatchObject({
+    expect(await stored("flare")).toMatchObject({
       standingOptions: { steps: 40 },
       standingOptionsHistory: { changedBy: "Agent", changedAt: firstChange.toISOString(), previous: standing },
     });
-    expect((await stored("sdxl")).standingOptions).toBeUndefined();
+    expect((await stored("gpt")).standingOptions).toBeUndefined();
 
     await h.client.callTool({ name: "generate_image", arguments: { prompt: "a red fox" } });
     const [body] = await sentBodies(h);
@@ -295,34 +299,34 @@ describe("update_standing_options", () => {
 
   test("sets them on a Model that had none, and {} clears them", async () => {
     await start();
-    const set = await update({ model: "sdxl", standing_options: { steps: 30 } });
+    const set = await update({ model: "gpt", standing_options: { steps: 30 } });
     expect(set.structuredContent).toMatchObject({ changed: true });
     expect(set.structuredContent).not.toHaveProperty("previous_standing_options");
-    expect((await stored("sdxl")).standingOptions).toEqual({ steps: 30 });
+    expect((await stored("gpt")).standingOptions).toEqual({ steps: 30 });
 
-    const cleared = await update({ model: "sdxl", standing_options: {} });
+    const cleared = await update({ model: "gpt", standing_options: {} });
     expect(cleared.isError).toBeFalsy();
-    expect(await stored("sdxl")).not.toHaveProperty("standingOptions");
+    expect(await stored("gpt")).not.toHaveProperty("standingOptions");
   });
 
   test("the same options again record no change", async () => {
     await start();
-    const result = await update({ model: "flux2", standing_options: standing });
+    const result = await update({ model: "flare", standing_options: standing });
     expect(result.structuredContent).toMatchObject({ changed: false });
     expect(result.structuredContent).not.toHaveProperty("changed_by");
-    expect(await stored("flux2")).not.toHaveProperty("standingOptionsHistory");
+    expect(await stored("flare")).not.toHaveProperty("standingOptionsHistory");
   });
 
   test("a video Model's own reserved fields are refused", async () => {
     await start();
-    const result = await update({ model: "wan", standing_options: { media: { frame_images: [] } } });
+    const result = await update({ model: "h3", standing_options: { first_frame_url: "https://example.com/start.png" } });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain("`media`");
+    expect(textOf(result)).toContain("`first_frame_url`");
   });
 
   test("with no Model configured, tells the Agent to call open_settings", async () => {
     harness = await startHarness();
-    const result = await update({ model: "flux2", standing_options: {} });
+    const result = await update({ model: "flare", standing_options: {} });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain("Call `open_settings`");
   });
@@ -330,7 +334,7 @@ describe("update_standing_options", () => {
   test("the User sees the Agent's change in the settings page and can undo it", async () => {
     let now = firstChange;
     const h = await start(() => now);
-    await update({ model: "flux2", standing_options: { steps: 40 } });
+    await update({ model: "flare", standing_options: { steps: 40 } });
 
     await h.client.callTool({ name: "open_settings", arguments: {} });
     const page = new URL(h.openedUrls[0]!);
@@ -339,9 +343,9 @@ describe("update_standing_options", () => {
     expect(models.models[0]!.standingOptionsHistory).toMatchObject({ changedBy: "Agent", previous: standing });
 
     now = secondChange;
-    const undone = await fetch(new URL("/api/models/flux2/standing-options/undo", page.origin), { method: "POST", headers });
+    const undone = await fetch(new URL("/api/models/flare/standing-options/undo", page.origin), { method: "POST", headers });
     expect(undone.status).toBe(200);
-    expect(await stored("flux2")).toMatchObject({
+    expect(await stored("flare")).toMatchObject({
       standingOptions: standing,
       standingOptionsHistory: { changedBy: "User", changedAt: secondChange.toISOString(), previous: { steps: 40 } },
     });
@@ -349,16 +353,16 @@ describe("update_standing_options", () => {
 
   test("rejects a field the Model's Protocol fills itself, naming it, and changes nothing", async () => {
     await start();
-    const result = await update({ model: "flux2", standing_options: { prompt: "x", steps: 40 } });
+    const result = await update({ model: "flare", standing_options: { prompt: "x", steps: 40 } });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain("prompt");
-    expect((await stored("flux2")).standingOptions).toEqual(standing);
+    expect((await stored("flare")).standingOptions).toEqual(standing);
   });
 
   test("an unknown Alias is an error that lists the known ones", async () => {
     await start();
     const result = await update({ model: "missing", standing_options: {} });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain("flux2, sdxl, wan");
+    expect(textOf(result)).toContain("flare, gpt, h3");
   });
 });

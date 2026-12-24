@@ -54,4 +54,17 @@ describe("an APIMODELS Provider in the settings page", () => {
       modalities: { "gpt-image-2-lite": "image", "minimax-h3-lite": "video", "ai-lipsync": "video" },
     });
   });
+
+  test("a video Model is added with its Modality and can be the default video Model, but not the default image Model", async () => {
+    const h = await start(saved);
+    const h3 = { alias: "h3", provider: "apimodels", modelId: "minimax-h3-lite", protocol: "apimodels", modality: "video" };
+    expect((await h.send("POST", "/api/models", { body: h3 })).status).toBe(201);
+    expect((await h.send("PUT", "/api/default-image-model", { body: { alias: "h3" } })).status).toBe(400);
+    expect((await h.send("PUT", "/api/default-video-model", { body: { alias: "h3" } })).json()).toEqual({ defaultVideoModel: "h3" });
+    expect((await h.send("GET", "/api/models")).json()).toMatchObject({
+      models: [{ ...h3, default: true }],
+      defaultImageModel: null,
+      defaultVideoModel: "h3",
+    });
+  });
 });

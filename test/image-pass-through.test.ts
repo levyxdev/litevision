@@ -10,14 +10,12 @@ const openaiBase = "https://api.openai.com/v1";
 const geminiBase = "https://generativelanguage.googleapis.com/v1beta";
 const apimartBase = "https://api.apimart.ai/v1";
 const veniceBase = "https://api.venice.ai/api/v1";
-const togetherRoot = "https://api.together.ai";
 
 const providers = [
   { id: "openai", baseUrl: openaiBase },
   { id: "google", baseUrl: geminiBase },
   { id: "apimart", baseUrl: apimartBase },
   { id: "venice", baseUrl: veniceBase },
-  { id: "together-ai", baseUrl: `${togetherRoot}/v1` },
 ];
 
 const credentials = Object.fromEntries(providers.map((provider) => [provider.id, { apiKey: `${provider.id}-test-0000secret` }]));
@@ -28,8 +26,7 @@ const models = [
   { alias: "mart", provider: "apimart", modelId: "gpt-image-2", protocol: "apimart" },
   { alias: "venice", provider: "venice", modelId: "nano-banana-pro", protocol: "venice" },
   { alias: "sd35", provider: "venice", modelId: "venice-sd35", protocol: "venice" },
-  { alias: "flux2", provider: "together-ai", modelId: "black-forest-labs/FLUX.2-pro", protocol: "together" },
-  { alias: "mystery", provider: "together-ai", modelId: "acme/brand-new-image-model", protocol: "together" },
+  { alias: "mystery", provider: "venice", modelId: "acme-brand-new-image-model", protocol: "venice" },
 ];
 
 /** An OpenAI-style answer whose images claim the given size. */
@@ -42,7 +39,6 @@ const urls = {
   gemini: `POST ${geminiBase}/interactions`,
   apimart: `POST ${apimartBase}/images/generations`,
   venice: `POST ${veniceBase}/image/generate`,
-  together: `POST ${togetherRoot}/v1/images/generations`,
 };
 
 function setup(routes: HarnessOptions["routes"] = {}): HarnessOptions {
@@ -57,7 +53,6 @@ function setup(routes: HarnessOptions["routes"] = {}): HarnessOptions {
       "GET https://upload.apimart.ai/f/image/9998236911693428-e8d7441f-image_task_01KPQ7J7DWB7QZ3WCEK3YVPBRA_0.png": () =>
         new Response(tinyPng, { headers: { "content-type": "image/png" } }),
       [urls.venice]: recorded("venice/generate.json"),
-      [urls.together]: recorded("together/images.json"),
       ...routes,
     },
     pollIntervalMs: 1,
@@ -99,7 +94,7 @@ describe("image Jobs pass every non-fixed field through (ADR 0010)", () => {
 
   test("with no aspect_ratio and no size option, no image Protocol sends a size", async () => {
     harness = await startHarness(setup());
-    for (const model of ["flare", "banana", "mart", "venice", "sd35", "flux2"]) {
+    for (const model of ["flare", "banana", "mart", "venice", "sd35"]) {
       const result = await generate({ model });
       expect(result.isError).toBeFalsy();
     }
@@ -112,8 +107,6 @@ describe("image Jobs pass every non-fixed field through (ADR 0010)", () => {
     for (const venice of await bodiesTo(urls.venice)) {
       for (const field of ["width", "height", "aspect_ratio"]) expect(venice).not.toHaveProperty(field);
     }
-    const [together] = await bodiesTo(urls.together);
-    for (const field of ["width", "height", "aspect_ratio"]) expect(together).not.toHaveProperty(field);
   });
 
   test("a request with no readable size is unchecked, not a mismatch, and says so", async () => {
@@ -144,14 +137,12 @@ describe("image Jobs pass every non-fixed field through (ADR 0010)", () => {
     expect(form.getAll("image[]")).toHaveLength(20);
   });
 
-  test("a Together model id litevision does not recognise is neither capped at 1024 a side nor refused reference images", async () => {
+  test("a model id litevision does not recognise is sent the size asked for, whatever it is", async () => {
     harness = await startHarness(setup());
-    await writeFile(join(harness.cwd, "fox.png"), tinyPng);
-    const result = await generate({ model: "mystery", references: ["fox.png"], provider_options: { width: 2048, height: 1152 } });
+    const result = await generate({ model: "mystery", provider_options: { width: 2048, height: 1152 } });
     expect(result.isError).toBeFalsy();
-    const [body] = await bodiesTo(urls.together);
-    expect(body).toMatchObject({ width: 2048, height: 1152 });
-    expect(body!.reference_images).toHaveLength(1);
+    const [body] = await bodiesTo(urls.venice);
+    expect(body).toMatchObject({ model: "acme-brand-new-image-model", width: 2048, height: 1152 });
   });
 
   test("provider_options may not set the fixed fields, and the error names the field; any other field passes", async () => {
@@ -160,13 +151,13 @@ describe("image Jobs pass every non-fixed field through (ADR 0010)", () => {
     expect(rejected.isError).toBe(true);
     expect(textOf(rejected)).toContain("`prompt`");
 
-    const together = await generate({ model: "flux2", provider_options: { reference_images: [] } });
-    expect(together.isError).toBe(true);
-    expect(textOf(together)).toContain("`reference_images`");
+    const venice = await generate({ model: "sd35", provider_options: { return_binary: true } });
+    expect(venice.isError).toBe(true);
+    expect(textOf(venice)).toContain("`return_binary`");
 
-    const passed = await generate({ model: "flux2", provider_options: { width: 1920, height: 1080, n: 2, steps: 30 } });
+    const passed = await generate({ model: "sd35", provider_options: { width: 1920, height: 1080, steps: 30, cfg_scale: 7 } });
     expect(passed.isError).toBeFalsy();
-    expect((await bodiesTo(urls.together))[0]).toMatchObject({ width: 1920, height: 1080, n: 2, steps: 30 });
+    expect((await bodiesTo(urls.venice))[0]).toMatchObject({ width: 1920, height: 1080, steps: 30, cfg_scale: 7 });
   });
 
   test("`n` reaches the Provider's count field; on Gemini, which has none, `n` requests are sent", async () => {
@@ -215,17 +206,17 @@ describe("image Jobs pass every non-fixed field through (ADR 0010)", () => {
       arguments: {
         variants: [
           { prompt: "a fox", model: "flare", provider_options: { quality: "high" } },
-          { prompt: "a fox", model: "flux2", provider_options: { width: 1344, height: 768 } },
+          { prompt: "a fox", model: "sd35", provider_options: { width: 1344, height: 768 } },
         ],
       },
     });
     expect(result.isError).toBeFalsy();
     const [openai] = await bodiesTo(urls.openai);
-    const [together] = await bodiesTo(urls.together);
+    const [venice] = await bodiesTo(urls.venice);
     expect(openai).toMatchObject({ quality: "high" });
     expect(openai).not.toHaveProperty("width");
-    expect(together).toMatchObject({ width: 1344, height: 768 });
-    expect(together).not.toHaveProperty("quality");
+    expect(venice).toMatchObject({ width: 1344, height: 768 });
+    expect(venice).not.toHaveProperty("quality");
   });
 
   test("the resolution tier the request asks for is recorded, and sizes the result for the check", async () => {
@@ -270,7 +261,7 @@ describe("image Jobs pass every non-fixed field through (ADR 0010)", () => {
 
     const comparison = await harness.client.callTool({
       name: "generate_comparison",
-      arguments: { variants: [{ prompt: "a fox", model: "flare" }, { prompt: "a fox", model: "flux2" }], aspect_ratio: "16:9" },
+      arguments: { variants: [{ prompt: "a fox", model: "flare" }, { prompt: "a fox", model: "sd35" }], aspect_ratio: "16:9" },
     });
     expect(comparison.isError).toBe(true);
     expect(harness.requests).toHaveLength(0);

@@ -164,28 +164,29 @@ describe("list_models with `model`: Ratings show their Job's Source Jobs", () =>
 
 describe("a video Job's frames", () => {
   test("count as reference images: a video started from an earlier image lists that image's Job", async () => {
-    const together = "https://api.together.ai";
-    const videoId = "01a1a5f7-aab2-741e-af5a-38d3d6b4e040";
+    const apimodels = "https://api.apimodels.app/v1";
+    const taskId = "cmxrbo3nz0bjvoc0111c0jwkx";
     const images = distinctImages();
     harness = await startHarness({
       config: {
         providers: [
           { id: "openai", baseUrl: openaiBase },
-          { id: "together-ai", baseUrl: `${together}/v1` },
+          { id: "apimodels", baseUrl: apimodels },
         ],
         models: [
           { alias: "gpt-image", provider: "openai", modelId: "gpt-image-1", protocol: "openai-images" },
-          { alias: "wan", provider: "together-ai", modelId: "Wan-AI/wan2.7-i2v", protocol: "together", modality: "video" },
+          { alias: "h3", provider: "apimodels", modelId: "minimax-h3-lite", protocol: "apimodels", modality: "video" },
         ],
         defaultImageModel: "gpt-image",
-        defaultVideoModel: "wan",
+        defaultVideoModel: "h3",
       },
-      credentials: { openai: { apiKey: "sk-test-0000secret0000" }, "together-ai": { apiKey: "together-test-0000secret0000" } },
+      credentials: { openai: { apiKey: "sk-test-0000secret0000" }, apimodels: { apiKey: "sk-apimodels-0000secret0000" } },
       routes: {
         [`POST ${openaiBase}/images/generations`]: images,
-        [`POST ${together}/v2/videos`]: recorded("together/video-submitted.json"),
-        [`GET ${together}/v2/videos/${videoId}`]: recorded("together/video-completed.json"),
-        "GET https://api.together.ai/shrt/example0000": () => new Response(mp4Of(1920, 1080, 5), { headers: { "content-type": "video/mp4" } }),
+        [`POST ${apimodels}/files`]: recorded("apimodels/upload.json"),
+        [`POST ${apimodels}/video/generations`]: recorded("apimodels/video-submitted.json"),
+        [`GET ${apimodels}/video/generations?task_id=${taskId}`]: recorded("apimodels/video-completed.json"),
+        [`GET https://r2.apimodels.app/videos/${taskId}.mp4`]: () => new Response(mp4Of(1920, 1080, 5), { headers: { "content-type": "video/mp4" } }),
       },
       pollIntervalMs: 1,
     });

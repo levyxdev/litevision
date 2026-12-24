@@ -7,21 +7,21 @@ import { readdir } from "node:fs/promises";
 
 /** Deleting Jobs from the Job history, with their Results (#62, ADR 0015). */
 
-const root = "https://api.together.ai";
-const imagesUrl = `POST ${root}/v1/images/generations`;
+const base = "https://api.openai.com/v1";
 
-function togetherSetup(images: Route = recorded("together/images.json")): HarnessOptions {
+/** OpenAI with two image Models; `gpt` is the default. A Job with reference images goes to `/images/edits`. */
+function setup(images: Route = recorded("openai/generations.json")): HarnessOptions {
   return {
     config: {
-      providers: [{ id: "together-ai", baseUrl: `${root}/v1` }],
+      providers: [{ id: "openai", baseUrl: base }],
       models: [
-        { alias: "sdxl", provider: "together-ai", modelId: "stabilityai/stable-diffusion-xl-base-1.0", protocol: "together" },
-        { alias: "flux2", provider: "together-ai", modelId: "black-forest-labs/FLUX.2-pro", protocol: "together" },
+        { alias: "gpt", provider: "openai", modelId: "gpt-image-2", protocol: "openai-images" },
+        { alias: "flare", provider: "openai", modelId: "gpt-image-2.5-flare", protocol: "openai-images" },
       ],
-      defaultImageModel: "sdxl",
+      defaultImageModel: "gpt",
     },
-    credentials: { "together-ai": { apiKey: "together-test-0000secret0000" } },
-    routes: { [imagesUrl]: images },
+    credentials: { openai: { apiKey: "sk-test-0000secret0000" } },
+    routes: { [`POST ${base}/images/generations`]: images, [`POST ${base}/images/edits`]: recorded("openai/edits.json") },
     now: () => new Date(2026, 10, 5, 9, 0, 0),
     waitLimitMs: 200,
   };
@@ -57,7 +57,7 @@ const exists = (path: string) => Bun.file(path).exists();
 
 describe("delete_jobs", () => {
   test("deletes a Job's records, Ratings and Results, and leaves other Jobs as they were", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const gone = await generate({ name: "gone" });
     const kept = await generate({ name: "kept" });
     ok(await call("rate_job", { job_id: gone.job_id, verdict: "good", reason: "nice" }));
@@ -73,7 +73,7 @@ describe("delete_jobs", () => {
   });
 
   test("refuses no selector or several, and deletes nothing", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const job = await generate();
     for (const args of [{}, { job_ids: [job.job_id], all: true }, { job_ids: [job.job_id], comparison_ids: ["c"] }]) {
       const result = await deleteJobs(args);
@@ -85,15 +85,15 @@ describe("delete_jobs", () => {
   });
 
   test("lists ids the Job history does not have", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     expect(reportOf(await deleteJobs({ job_ids: ["nope"] }))).toMatchObject({ deleted_jobs: [], not_found: ["nope"] });
     expect(reportOf(await deleteJobs({ comparison_ids: ["none"] }))).toMatchObject({ deleted_jobs: [], not_found: ["none"] });
   });
 
   test("with comparison_ids deletes all of a Comparison's Jobs and its Pick; deleting one of its Jobs keeps the others", async () => {
-    harness = await startHarness(togetherSetup());
-    const first = ok(await call("generate_comparison", { variants: [{ prompt: "a fox" }, { prompt: "a fox", model: "flux2" }] }));
-    const other = ok(await call("generate_comparison", { variants: [{ prompt: "an owl" }, { prompt: "an owl", model: "flux2" }] }));
+    harness = await startHarness(setup());
+    const first = ok(await call("generate_comparison", { variants: [{ prompt: "a fox" }, { prompt: "a fox", model: "flare" }] }));
+    const other = ok(await call("generate_comparison", { variants: [{ prompt: "an owl" }, { prompt: "an owl", model: "flare" }] }));
     const [a, b] = first.jobs as Array<{ job_id: string }>;
     const [c, d] = other.jobs as Array<{ job_id: string }>;
     ok(await call("pick_result", { comparison_id: first.comparison_id, job_id: b!.job_id }));
@@ -112,8 +112,8 @@ describe("delete_jobs", () => {
   });
 
   test("a Comparison whose picked Job is deleted has no Pick, not an earlier one", async () => {
-    harness = await startHarness(togetherSetup());
-    const comparison = ok(await call("generate_comparison", { variants: [{ prompt: "a fox" }, { prompt: "a fox", model: "flux2" }] }));
+    harness = await startHarness(setup());
+    const comparison = ok(await call("generate_comparison", { variants: [{ prompt: "a fox" }, { prompt: "a fox", model: "flare" }] }));
     const [a, b] = comparison.jobs as Array<{ job_id: string }>;
     ok(await call("pick_result", { comparison_id: comparison.comparison_id, job_id: a!.job_id }));
     ok(await call("pick_result", { comparison_id: comparison.comparison_id, job_id: b!.job_id }));
@@ -128,9 +128,9 @@ describe("delete_jobs", () => {
     const released = new Promise<void>((resolve) => (release = resolve));
     let held = false;
     harness = await startHarness(
-      togetherSetup(async (request) => {
+      setup(async (request) => {
         if (held) await released;
-        return recorded("together/images.json")(request);
+        return recorded("openai/generations.json")(request);
       }),
     );
     const done = await generate();
@@ -146,7 +146,7 @@ describe("delete_jobs", () => {
   });
 
   test("leaves a Result that changed since it was saved, and one the User already deleted is simply gone, not skipped", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const changed = await generate({ name: "changed" });
     const missing = await generate({ name: "missing" });
     await writeFile(changed.files[0]!, "edited by the User");
@@ -164,7 +164,7 @@ describe("delete_jobs", () => {
 
   // Root may delete anything, so only another user can be refused.
   test.skipIf(process.getuid?.() === 0)("a Result it cannot delete is left and reported, and the rest of the deletion goes on", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const locked = await generate({ name: "locked", output_path: join(harness.cwd, "locked") });
     const free = await generate({ name: "free" });
     await chmod(dirname(locked.files[0]!), 0o500);
@@ -181,7 +181,7 @@ describe("delete_jobs", () => {
   });
 
   test("a Job recorded before hashes: deletes a Result still an image or video, leaves anything else", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const folder = join(harness.dirs.output, "2026-01-02");
     await mkdir(folder, { recursive: true });
     const image = join(folder, "old-1.png");
@@ -192,10 +192,10 @@ describe("delete_jobs", () => {
       type: "job",
       id: "old",
       createdAt: "2026-01-02T10:00:00.000Z",
-      model: "sdxl",
-      provider: "together-ai",
-      protocol: "together",
-      modelId: "stabilityai/stable-diffusion-xl-base-1.0",
+      model: "gpt",
+      provider: "openai",
+      protocol: "openai-images",
+      modelId: "gpt-image-2",
       prompt: "an old fox",
       parameters: { n: 2, references: [], providerOptions: {} },
       durationMs: 1000,
@@ -212,7 +212,7 @@ describe("delete_jobs", () => {
   });
 
   test("never deletes a Reference; deletes a Result another Job used as one, and says so", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const userImage = join(harness.cwd, "my-photo.png");
     await writeFile(userImage, Buffer.concat([tinyPng, Buffer.from("the User's own")]));
     const source = await generate({ name: "source", references: [userImage] });
@@ -226,7 +226,7 @@ describe("delete_jobs", () => {
   });
 
   test("removes a dated folder once empty, never an output_path folder", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const dated = await generate();
     const chosen = join(harness.cwd, "assets");
     const named = await generate({ output_path: chosen });
@@ -243,18 +243,18 @@ describe("delete_jobs", () => {
 
 describe("after deleting a Job", () => {
   test("its Option Statuses stay, marked as from a deleted Job", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const job = await generate({ provider_options: { steps: 4 } });
     reportOf(await deleteJobs({ job_ids: [job.job_id] }));
 
-    const listed = ok(await call("list_models", { model: "sdxl" }));
+    const listed = ok(await call("list_models", { model: "gpt" }));
     expect(listed.models[0].option_statuses.accepted).toEqual([
       { options: { steps: 4 }, job_id: job.job_id, job_deleted: true, date: expect.any(String) },
     ]);
   });
 
   test("get_job answers as for a Job litevision never had", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const job = await generate();
     reportOf(await deleteJobs({ job_ids: [job.job_id] }));
 
@@ -264,7 +264,7 @@ describe("after deleting a Job", () => {
   });
 
   test("a remaining Job shows its deleted Source Job as deleted, and its own record is unchanged", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const source = await generate({ name: "source" });
     const user = await generate({ name: "user", references: [source.files[0]] });
     const before = (await readHistory(harness)).find((record) => record.id === user.job_id);
@@ -281,8 +281,8 @@ describe("after deleting a Job", () => {
 
 describe("two sessions sharing a home", () => {
   test("one deletes while the other records Jobs, and no record is lost", async () => {
-    harness = await startHarness(togetherSetup());
-    second = await startHarness({ ...togetherSetup(), shareHomeWith: harness });
+    harness = await startHarness(setup());
+    second = await startHarness({ ...setup(), shareHomeWith: harness });
     const doomed = await Promise.all(Array.from({ length: 10 }, () => generate()));
 
     const [, ...made] = await Promise.all([
@@ -302,10 +302,10 @@ describe("a Job left running by a session that has ended", () => {
       type: "job",
       id,
       createdAt: "2026-11-01T10:00:00.000Z",
-      model: "sdxl",
-      provider: "together-ai",
-      protocol: "together",
-      modelId: "stabilityai/stable-diffusion-xl-base-1.0",
+      model: "gpt",
+      provider: "openai",
+      protocol: "openai-images",
+      modelId: "gpt-image-2",
       prompt: `prompt of ${id}`,
       parameters: { n: 1, references: [], providerOptions: {} },
       durationMs: 0,
@@ -316,7 +316,7 @@ describe("a Job left running by a session that has ended", () => {
   }
 
   test("is interrupted and can be deleted; a Job a live session runs cannot", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     const lines = [runningRecord("orphan", { pid: await deadPid() }), runningRecord("before-owners"), runningRecord("live", { pid: process.pid })];
     await mkdir(harness.dirs.home, { recursive: true });
     await writeFile(join(harness.dirs.home, "jobs.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
@@ -331,9 +331,9 @@ describe("a Job left running by a session that has ended", () => {
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
     harness = await startHarness(
-      togetherSetup(async (request) => {
+      setup(async (request) => {
         await released;
-        return recorded("together/images.json")(request);
+        return recorded("openai/generations.json")(request);
       }),
     );
     const running = ok(await call("generate_image", { prompt: "a slow fox", wait: false })) as { job_id: string };
@@ -348,9 +348,9 @@ describe("a Job left running by a session that has ended", () => {
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
     harness = await startHarness(
-      togetherSetup(async (request) => {
+      setup(async (request) => {
         await released;
-        return recorded("together/images.json")(request);
+        return recorded("openai/generations.json")(request);
       }),
     );
     const running = ok(await call("generate_image", { prompt: "a slow fox", wait: false })) as { job_id: string };
@@ -371,7 +371,7 @@ describe("a Job left running by a session that has ended", () => {
   });
 
   test("keeps the evidence of a Job whose evidence had failed to be written", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     await mkdir(join(harness.dirs.home, "evidence.jsonl"), { recursive: true });
     const job = await generate({ provider_options: { steps: 4 } });
     const { rm } = await import("node:fs/promises");
@@ -379,14 +379,14 @@ describe("a Job left running by a session that has ended", () => {
 
     reportOf(await deleteJobs({ job_ids: [job.job_id] }));
 
-    const listed = ok(await call("list_models", { model: "sdxl" }));
+    const listed = ok(await call("list_models", { model: "gpt" }));
     expect(listed.models[0].option_statuses.accepted).toMatchObject([{ options: { steps: 4 }, job_id: job.job_id, job_deleted: true }]);
   });
 });
 
 describe("a lock left behind", () => {
   test("by a process long since gone, whose pid now names another, does not hold up Jobs", async () => {
-    harness = await startHarness(togetherSetup());
+    harness = await startHarness(setup());
     await mkdir(harness.dirs.home, { recursive: true });
     const stale = { pid: process.pid, token: "left-behind", at: Date.now() - 10 * 60_000 };
     await writeFile(join(harness.dirs.home, "jobs.lock"), JSON.stringify(stale));
