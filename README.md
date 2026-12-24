@@ -2,7 +2,7 @@
 
 Let an AI agent generate images, videos and music through models you already pay for.
 
-litevision is a local [MCP](https://modelcontextprotocol.io) server. You configure your own Providers (OpenAI, Gemini, Venice, APIMart, Together AI, or any compatible relay) once, in a settings page on your own machine. Your Agent (Claude Code, Codex, …) then generates images, videos and music with them and gets back file paths. Your API keys never pass through the conversation.
+litevision is a local [MCP](https://modelcontextprotocol.io) server. You configure your own Providers (OpenAI, Gemini, Venice, APIMart, APIMODELS, or any compatible relay) once, in a settings page on your own machine. Your Agent (Claude Code, Codex, …) then generates images, videos and music with them and gets back file paths. Your API keys never pass through the conversation.
 
 ## Install
 
@@ -45,7 +45,7 @@ npx -y litevision settings
 The page listens on `127.0.0.1` only, behind a one-time token, and shuts down after a few idle minutes. On it you:
 
 1. **Add a Provider**: a name, a base URL, and its API key (the Credential). "Test connection" checks the key.
-2. **Add Models**: an Alias your Agent will use (e.g. `gpt-image-cheap`; suggested from the Provider id and model id, such as `together-google-flash-image-3.1`), the Provider's model id, the Protocol it speaks, and whether it makes images, videos or music (filled in for you when the Provider's model list says):
+2. **Add Models**: an Alias your Agent will use (e.g. `gpt-image-cheap`; suggested from the Provider id and model id, such as `openai-gpt-image-2`), the Provider's model id, the Protocol it speaks, and whether it makes images, videos or music (filled in for you when the Provider's model list says):
 
    | Protocol | For |
    | --- | --- |
@@ -53,7 +53,7 @@ The page listens on `127.0.0.1` only, behind a one-time token, and shuts down af
    | `gemini` | Google's Gemini API (Interactions API), images and music (Lyria) |
    | `venice` | Venice |
    | `apimart` | APIMart, images and music (`flowmusic`, `ai-music`) |
-   | `together` | Together AI, images and videos. Models Together passes through to their makers (FLUX, Google, Qwen, …) work only once you turn on "Passthrough models" in Together's organization settings, which sends your prompts for them to those makers. |
+   | `together` | Together AI, for Models added before it stopped offering image and video models: its model list has had none since December 2026, and it removes the last of them on 2027-01-04 ([Deprecations](https://docs.together.ai/docs/deprecations)). The settings page no longer suggests it as a Provider. |
    | `apimodels` | APIMODELS (apimodels.app), images and videos. Image Models make one image per request, so litevision sends several a few seconds apart: APIMODELS answers an identical request within 5 seconds with the one it already has. Video Models that work from a video or a sound (lip-sync, upscaling) are not supported. |
    | `sdcpp` | Local Models, which only `litevision local install` adds (see below), with no API key or base URL. The model id is a recipe in the Runtime's model folder that names the weight files. |
 
