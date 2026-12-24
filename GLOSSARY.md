@@ -1,6 +1,6 @@
 # litevision
 
-litevision lets an AI agent generate images and videos through models the user already pays for, configured once with the user's own API keys.
+litevision lets an AI agent generate images, videos and music through models the user already pays for, configured once with the user's own API keys.
 
 ## Roles
 
@@ -35,7 +35,7 @@ One generation model reachable through one Provider, using one Protocol. The sam
 _Avoid_: Engine
 
 **Modality**:
-The kind of media a Model generates: image or video. Every Model has exactly one.
+The kind of media a Model generates: image, video or music. Every Model has exactly one.
 _Avoid_: Type, category, kind, media type
 
 **Alias**:
@@ -53,12 +53,12 @@ One generation request sent to one Model, from submission until its results are 
 _Avoid_: Task (what APIMart and APIMODELS call their own server-side job), request, run
 
 **Result**:
-One image or video file a Job saved. A Job may have several, numbered from 1.
-_Avoid_: Output, generated file
+One image, video or music file a Job saved; a music Result is a _track_. A Job may have several, numbered from 1: as many images as the Agent asked for, or as many tracks as the Provider made.
+_Avoid_: Output, generated file, song (a track may be an instrumental or a short clip)
 
 **Reference**:
-An image given to a Job to generate from: a reference image, or a video's first or last frame. It belongs to whoever supplied it, never to the Job.
-_Avoid_: Input, input image
+A file given to a Job to generate from: a reference image, a video's first or last frame, or for a music Job a sound or an image. It belongs to whoever supplied it, never to the Job.
+_Avoid_: Input, input image, sample
 
 **Job history**:
 litevision's record of the User's Jobs, with their Ratings and Picks. Deleting a Job removes it from the Job history for good.
@@ -77,7 +77,7 @@ The result the User chose within a Comparison. A relative preference, not a Rati
 _Avoid_: Choice, winner, vote
 
 **Source Job**:
-An earlier Job whose result is one of a Job's reference images, a video's first or last frame included. litevision finds it by the content of the image, so a copy found anywhere counts. A Job may have several Source Jobs, or none.
+An earlier Job whose result is one of a Job's References. litevision finds it by the content of the file, so a copy found anywhere counts. A Job may have several Source Jobs, or none.
 _Avoid_: Parent, base, derived-from
 
 **Option Status**:

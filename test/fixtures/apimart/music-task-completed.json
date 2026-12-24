@@ -1,0 +1,15 @@
+{
+  "code": 200,
+  "data": {
+    "id": "task_01MUSIC00000000000000000000",
+    "status": "completed",
+    "progress": 100,
+    "cost": 0.12,
+    "result": {
+      "music": [
+        { "audio_id": "a1", "audio_url": "https://upload.apimart.ai/f/music/one.mp3", "title": "Coffee", "lyrics": "[Verse]\nMorning light", "duration": 61.2 },
+        { "audio_id": "a2", "audio_url": "https://upload.apimart.ai/f/music/two.mp3", "title": "Coffee", "lyrics": "[Verse]\nMorning light", "duration": 58.4 }
+      ]
+    }
+  }
+}

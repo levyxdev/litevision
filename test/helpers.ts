@@ -96,3 +96,30 @@ export function mp4Of(width: number, height: number, seconds: number): Buffer {
   tkhd.writeUInt32BE(height * 65536, 80);
   return Buffer.concat([ftyp, box("moov", Buffer.concat([box("mvhd", mvhd), box("trak", box("tkhd", tkhd))]))]);
 }
+
+/** A silent WAV of the given length, at 1000 bytes a second. */
+export function wavOf(seconds: number): Buffer {
+  const header = Buffer.alloc(44);
+  const data = Buffer.alloc(Math.round(seconds * 1000));
+  header.write("RIFF", 0, "latin1");
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVEfmt ", 8, "latin1");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(1000, 24);
+  header.writeUInt32LE(1000, 28);
+  header.writeUInt16LE(1, 32);
+  header.writeUInt16LE(8, 34);
+  header.write("data", 36, "latin1");
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+/** MP3 frames at a constant 128 kbit/s and 44.1 kHz after an ID3 tag, as long as asked to within a frame. */
+export function mp3Of(seconds: number): Buffer {
+  const tag = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 10, ...Array<number>(10).fill(0)]);
+  const frame = Buffer.alloc(417);
+  frame.set([0xff, 0xfb, 0x90, 0x00]);
+  return Buffer.concat([tag, ...Array<Buffer>(Math.round((seconds * 16000) / 417)).fill(frame)]);
+}

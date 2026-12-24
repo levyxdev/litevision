@@ -50,10 +50,11 @@ function expectedShape(parameters: CheckedRequest): { ratio: number; asked: stri
  */
 export function checkResult(parameters: CheckedRequest, observed: Array<MediaFacts | null>): ResultCheck[] {
   const files = observed.filter((facts) => facts !== null);
+  const pictures = files.flatMap(({ width, height }) => (width === undefined || height === undefined ? [] : [{ width, height }]));
   const checks: ResultCheck[] = [];
   const expected = parameters.followsFirstFrame ? undefined : expectedShape(parameters);
-  if (expected !== undefined && files.length > 0) {
-    const problems = files
+  if (expected !== undefined && pictures.length > 0) {
+    const problems = pictures
       .filter((facts) => Math.abs(Math.log(facts.width / facts.height / expected.ratio)) > aspectTolerance)
       .map((facts) => `asked for ${expected.asked}, got ${facts.width}x${facts.height}`);
     checks.push({ of: "shape", problems: [...new Set(problems)] });
@@ -61,10 +62,10 @@ export function checkResult(parameters: CheckedRequest, observed: Array<MediaFac
   // No Model's docs say it rounds an exact size, so the pixels must match.
   const { requested } = parameters;
   const size = requested?.size == null ? undefined : parseSize(requested.size);
-  if (size !== undefined && files.length > 0) {
+  if (size !== undefined && pictures.length > 0) {
     // A size other than the shape came from the tier.
     const asked = requested!.size === requested!.shape ? requested!.size : `${requested!.resolution} (${requested!.size})`;
-    const problems = files
+    const problems = pictures
       .filter((facts) => facts.width !== size.width || facts.height !== size.height)
       .map((facts) => `asked for ${asked}, got ${facts.width}x${facts.height}`);
     checks.push({ of: "size", problems: [...new Set(problems)] });

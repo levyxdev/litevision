@@ -364,3 +364,62 @@ const entries: Array<{ matches: RegExp; guide: ParameterGuide }> = [
 ];
 
 export const apimartGuide = (modelId: string): ParameterGuide | undefined => guideFor(entries, modelId);
+
+/** Written from APIMart's Flow Music and AI Music pages, checked 2026-12-23; not tried against the live API. */
+const musicPage = (path: string) => `https://docs.apimart.ai/en/api-reference/audios/${path}`;
+const musicChecked = "2026-12-23";
+
+const flowMusic: ParameterGuide = {
+  family: "Flow Music on APIMart (flowmusic)",
+  parameters: [
+    { name: "version", values: "lyria-3-pro, lyria-3.5, lyria-4.", default: "lyria-3-pro", price: "not documented." },
+    { name: "lyrics", values: "the words to sing, under tags such as [Verse 1] and [Chorus].", default: "none", price: "not documented." },
+    { name: "length", values: "1–300 seconds on lyria-4, 1–240 on the others; a target, not exact.", default: "the Provider picks", price: "not documented." },
+    { name: "bpm", values: 'beats per minute as text, e.g. "120".', default: "the Provider picks", price: "not documented." },
+    { name: "title", values: "the song's title.", default: "the Provider picks", price: "not documented." },
+    { name: "seed", values: "text; the same seed gives similar, not identical, music.", default: "random", price: "not documented." },
+  ],
+  sources: [musicPage("flow-music/music"), pricing],
+  checked: musicChecked,
+  notes: [
+    "The prompt goes in sound_prompt and describes the style; words to sing go in lyrics.",
+    "One track per Job, saved as the M4A APIMart links; there is no field for another format.",
+    "Takes no references. Extending, covering or replacing part of a song uses other endpoints, which litevision does not call.",
+    "The docs' example task cost $0.048; the pricing page shows $0.01 per generation.",
+  ],
+  shapeFields: [],
+};
+
+const aiMusic: ParameterGuide = {
+  family: "AI Music on APIMart (ai-music)",
+  parameters: [
+    { name: "version", values: "v6.1, v6.1-wild, v6, v6-wild, v6-mini. Required, unless custom_model_id is sent.", default: "none: the request is rejected", price: "not documented." },
+    { name: "custom", values: "false: the prompt describes the song (up to 3000 characters). true: the prompt is the lyrics (up to 5000), and style, title and duration apply.", default: "false", price: "not documented." },
+    { name: "instrumental", values: "true, false. true: no vocals.", default: "false", price: "not documented." },
+    { name: "style", values: "style tags, up to 1000 characters; only with custom true.", default: "none", price: "not documented." },
+    { name: "title", values: "up to 80 characters; only with custom true.", default: "the Provider picks", price: "not documented." },
+    { name: "negative_tags", values: "styles to avoid; only with custom true.", default: "none", price: "not documented." },
+    { name: "auto_lyrics", values: "true, false. true: rewrites the given lyrics; only with custom true.", default: "false", price: "not documented." },
+    { name: "vocal_gender", values: "Male, Female.", default: "the Provider picks", price: "not documented." },
+    { name: "duration", values: "10–360 seconds, a target, not exact; only with custom true.", default: "the Provider picks", price: "not documented." },
+    { name: "audio_format", values: "mp3, m4a, wav.", default: "the Provider picks", price: "not documented." },
+    { name: "style_weight", values: "0–1. weirdness_constraint and audio_weight take the same range.", default: "the Provider picks", price: "not documented." },
+    { name: "variety", values: "off, normal, high, extra, max.", default: "the Provider picks", price: "not documented." },
+    { name: "max_mode", values: "true, false; only with custom true.", default: "false", price: "true doubles the price." },
+  ],
+  sources: [musicPage("music/generation"), musicPage("music/overview"), pricing],
+  checked: musicChecked,
+  notes: [
+    "A Job saves every track the Provider makes, often more than one.",
+    "Takes no references. Extending, covering or replacing part of a song uses other endpoints, which litevision does not call.",
+    "The docs' example task cost $0.12.",
+  ],
+  shapeFields: [],
+};
+
+const musicEntries = [
+  { matches: /^flowmusic$/i, guide: flowMusic },
+  { matches: /^(ai-music|suno)$/i, guide: aiMusic },
+];
+
+export const apimartMusicGuide = (modelId: string): ParameterGuide | undefined => guideFor(musicEntries, modelId);

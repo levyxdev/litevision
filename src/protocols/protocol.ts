@@ -3,10 +3,19 @@ import type { CredentialHeader } from "../platform.ts";
 import type { ParameterGuide, RequestFields, ShapeField } from "./parameter-guide.ts";
 
 /** What a Model generates (ADR 0005). */
-export const modalities = ["image", "video"] as const;
+export const modalities = ["image", "video", "music"] as const;
 export type Modality = (typeof modalities)[number];
 
-/** A reference image, already read from disk. */
+/** What a Modality's Models make, in words for a message, e.g. "makes images". */
+export const makes: Record<Modality, string> = { image: "images", video: "videos", music: "music" };
+
+/** A Model of a Modality with its article, e.g. "an image Model". */
+export const aModel: Record<Modality, string> = { image: "an image Model", video: "a video Model", music: "a music Model" };
+
+/** The tool that starts a Job of each Modality. */
+export const generationTool: Record<Modality, string> = { image: "generate_image", video: "generate_video", music: "generate_music" };
+
+/** A Reference, already read from disk: an image, or for a music Job also a sound. */
 export interface ReferenceImage {
   /** Absolute path it was read from. */
   path: string;
@@ -44,6 +53,18 @@ export interface VideoRequest {
   providerOptions: Record<string, unknown>;
 }
 
+/**
+ * A music generation request in litevision's own terms (ADR 0010). Lyrics, length, tempo and format are the Model's own
+ * fields in `providerOptions`, or for a Model that has none, words in the prompt.
+ */
+export interface MusicRequest {
+  prompt: string;
+  /** Sounds or images to generate from, in the order given. */
+  references: ReferenceImage[];
+  /** Merged into the Provider request untouched. Never contains an adapter's `reservedMusicOptions`. */
+  providerOptions: Record<string, unknown>;
+}
+
 /** Everything an adapter needs to reach one Model. */
 export interface ModelTarget {
   providerId: string;
@@ -71,6 +92,24 @@ export interface SubmittedVideoJob {
   wait(): Promise<JobVideo>;
   /** Recorded as soon as the Provider accepts the Job, for `resumeVideo`. */
   resumeHandle: ResumeHandle;
+}
+
+/** What a music Job brought back: as many tracks as the Provider makes for one request, usually one or two. */
+export interface JobMusic {
+  tracks: GeneratedFile[];
+  /** What the Provider wrote about the music: its lyrics, and where it gives one, its structure. */
+  lyrics?: string;
+  /** The Provider's own id for the result, where a later request can name it to edit this music. */
+  providerResultId?: string;
+  /** What the Provider says the Job cost, in its own unit; omitted when it does not say. */
+  cost?: number;
+}
+
+/** A music Job a Provider has accepted. Synchronous Protocols do the work in `wait` and have no resume handle. */
+export interface SubmittedMusicJob {
+  wait(): Promise<JobMusic>;
+  /** Asynchronous Protocols only: recorded as soon as the Provider accepts the Job, for `resumeMusic`. */
+  resumeHandle?: ResumeHandle;
 }
 
 /** What a Job brought back. Fewer images than requested is still a result, as long as there is at least one. */
@@ -185,7 +224,7 @@ export interface ProtocolAdapter {
    */
   cancel?(handle: ResumeHandle, target: ModelTarget, http: HttpTransport): Promise<void>;
   /**
-   * Asks the Provider to describe one Model, of either Modality; its parameter schema wins over the built-in Parameter
+   * Asks the Provider to describe one Model, of any Modality; its parameter schema wins over the built-in Parameter
    * Guide (ADR 0010), so an adapter whose Provider describes its Models less well than the guide does resolves to
    * undefined for a model id the guide covers (APIMart, ADR 0019). Optional. Resolves to undefined when the Provider knows nothing about the model id; a failure is
    * thrown.
@@ -205,7 +244,7 @@ export interface ProtocolAdapter {
    * The request fields this Protocol carries the shape (and, for video, the length) and the file format in, which the
    * result check reads when the Model's Parameter Guide entry names none of its own, and the resolution tier.
    */
-  requestFields: { image: RequestFields; video?: RequestFields };
+  requestFields: { image: RequestFields; video?: RequestFields; music?: RequestFields };
   /** Request fields the adapter sets itself, dotted one level deep for a nested one; `provider_options` may not set them. */
   reservedOptions: readonly string[];
   submit(request: ImageRequest, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<SubmittedJob>;
@@ -215,6 +254,12 @@ export interface ProtocolAdapter {
   submitVideo?(request: VideoRequest, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<SubmittedVideoJob>;
   /** Video Protocols only: picks a video Job up from the resume handle `submitVideo` gave. */
   resumeVideo?(handle: ResumeHandle, target: ModelTarget, http: HttpTransport, context: JobContext): SubmittedVideoJob;
+  /** Music Protocols only (ADR 0005): request fields the adapter sets itself for a music Job. */
+  reservedMusicOptions?: readonly string[];
+  /** Music Protocols only: submits a music Job. */
+  submitMusic?(request: MusicRequest, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<SubmittedMusicJob>;
+  /** Asynchronous music Protocols only: picks a music Job up from the resume handle `submitMusic` gave. */
+  resumeMusic?(handle: ResumeHandle, target: ModelTarget, http: HttpTransport, context: JobContext): SubmittedMusicJob;
   /**
    * Asynchronous Protocols only: picks up a Job from the resume handle its `submit` gave, after the litevision that
    * submitted it has gone. Without it, a Job lost with its process is reported as failed.

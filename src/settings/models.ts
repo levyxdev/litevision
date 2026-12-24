@@ -6,7 +6,7 @@ import { byStatus, optionStatusReader, type OptionStatus, type OptionStatusName 
 import { notesTooLong, replaceNotes, undoNotes } from "../model-notes.ts";
 import { supportedProtocols } from "../protocols/index.ts";
 import { replaceStandingOptions, standingOptionsProblem, undoStandingOptions } from "../standing-options.ts";
-import { modalities, type Modality } from "../protocols/protocol.ts";
+import { aModel, modalities, type Modality } from "../protocols/protocol.ts";
 import { addedOnlyByInstall, isLocalModel } from "../local/provider.ts";
 import { SettingsError, shortName } from "./providers.ts";
 
@@ -41,7 +41,7 @@ export const addModelInput = z.object({
   protocol: z
     .string()
     .refine((value) => supportedProtocols().includes(value), { error: () => `Choose a supported Protocol: ${supportedProtocols().join(", ")}.` }),
-  modality: z.enum(modalities, { error: () => "Choose whether the Model makes images or videos." }).default("image"),
+  modality: z.enum(modalities, { error: () => "Choose whether the Model makes images, videos or music." }).default("image"),
   notes: notes.optional(),
   /** Checked against the Model's Protocol once it is known; `null` or `{}` clears them. */
   standingOptions: z.unknown().optional(),
@@ -54,13 +54,18 @@ type StoredModel = Omit<z.infer<typeof modelSchema>, "modality"> & { modality?: 
 
 const storedModels = z.array(modelSchema);
 
+/** Each Modality's default Model, by its Alias; null where there is none. */
+type DefaultModels = Record<(typeof defaultKey)[Modality], string | null>;
+
 export async function listModels(
   dirs: Dirs,
-): Promise<{ models: ModelView[]; defaultImageModel: string | null; defaultVideoModel: string | null }> {
+): Promise<{ models: ModelView[] } & DefaultModels> {
   const config = await readConfigObject(dirs);
-  const defaults = {
-    defaultImageModel: typeof config.defaultImageModel === "string" ? config.defaultImageModel : null,
-    defaultVideoModel: typeof config.defaultVideoModel === "string" ? config.defaultVideoModel : null,
+  const saved = (value: unknown) => (typeof value === "string" ? value : null);
+  const defaults: DefaultModels = {
+    defaultImageModel: saved(config.defaultImageModel),
+    defaultVideoModel: saved(config.defaultVideoModel),
+    defaultMusicModel: saved(config.defaultMusicModel),
   };
   return { models: modelsOf(config).map((model) => view(model, defaults)), ...defaults };
 }
@@ -192,7 +197,7 @@ export async function setDefaultModel(dirs: Dirs, modality: Modality, wanted: st
     const model = modelsOf(config).find((candidate) => candidate.alias === wanted);
     if (model === undefined) throw notFound(wanted);
     if (modalityOf(model) !== modality) {
-      throw new SettingsError(400, `"${wanted}" is ${modalityOf(model) === "image" ? "an image" : "a video"} Model, so it cannot be the default ${modality} Model.`);
+      throw new SettingsError(400, `"${wanted}" is ${aModel[modalityOf(model)]}, so it cannot be the default ${modality} Model.`);
     }
     config[key] = wanted;
   });
@@ -233,7 +238,7 @@ function modalityOf(model: StoredModel): Modality {
   return model.modality ?? "image";
 }
 
-function view(model: StoredModel, defaults: { defaultImageModel: string | null; defaultVideoModel: string | null }): ModelView {
+function view(model: StoredModel, defaults: DefaultModels): ModelView {
   const modality = modalityOf(model);
   return {
     alias: model.alias,
@@ -245,7 +250,7 @@ function view(model: StoredModel, defaults: { defaultImageModel: string | null; 
     ...(model.notesHistory && { notesHistory: model.notesHistory }),
     ...(model.standingOptions && { standingOptions: model.standingOptions }),
     ...(model.standingOptionsHistory && { standingOptionsHistory: model.standingOptionsHistory }),
-    default: model.alias === (modality === "video" ? defaults.defaultVideoModel : defaults.defaultImageModel),
+    default: model.alias === defaults[defaultKey[modality]],
     ...(isLocalModel(model) && { local: true as const }),
   };
 }

@@ -24,7 +24,7 @@ import { modalities, type Modality } from "../protocols/protocol.ts";
 import { SettingsError } from "./providers.ts";
 
 /**
- * The settings page's Job history area: Jobs newest first, a Comparison's Jobs together, their images or videos, Ratings
+ * The settings page's Job history area: Jobs newest first, a Comparison's Jobs together, their images, videos or tracks, Ratings
  * and Picks, and rating and picking from the page.
  */
 
@@ -82,6 +82,8 @@ export interface ListedReference {
   path: string;
   thumbnail: string;
   frame?: Frame;
+  /** True for a reference sound of a music Job, going by its file name, which the page plays instead of showing. */
+  sound?: true;
   sourceJob?: { jobId: string; result: number };
 }
 
@@ -121,7 +123,7 @@ export interface ListedJob {
   outcome: "running" | "completed" | "failed";
   /** A running Job whose litevision session has ended: nothing runs it now, and it can be deleted. */
   interrupted?: true;
-  /** Image Jobs make images, video Jobs one video. */
+  /** Image Jobs make images, video Jobs one video, music Jobs one or more tracks. */
   modality: Modality;
   /** `thumbnail` is the path the settings server serves the file at; the page adds its token to it. `rating` is this result's own. */
   files: Array<{ path: string; thumbnail: string; rating: ListedRating | null; observed?: MediaFacts }>;
@@ -129,6 +131,8 @@ export interface ListedJob {
   rating: ListedRating | null;
   /** How the Job was made, as the Job history recorded it. */
   parameters: ListedParameters;
+  /** Music Jobs only: the lyrics and structure the Provider wrote. */
+  lyrics?: string;
   /** Why a failed Job failed. */
   error?: string;
   /** Why a completed Job has fewer images than asked for. */
@@ -152,7 +156,7 @@ export const jobFilterInput = z.object({
   /** The Alias the Job recorded, whether or not a Model has it now. */
   model: z.string().min(1).optional(),
   outcome: z.enum(outcomes, { message: "Choose completed, failed or running." }).optional(),
-  modality: z.enum(modalities, { message: "Choose image or video." }).optional(),
+  modality: z.enum(modalities, { message: "Choose image, video or music." }).optional(),
 }) satisfies z.ZodType<JobFilter>;
 
 /** What the Job history tab asks for: its filters, and where the page it wants starts. */
@@ -238,6 +242,7 @@ export async function listJobHistory(dirs: Dirs): Promise<ListedJob[]> {
       })),
       rating: listedRatingOf(),
       parameters: listedParameters(job),
+      ...(job.lyrics === undefined ? {} : { lyrics: job.lyrics }),
       ...(job.error === undefined ? {} : { error: job.error.message }),
       ...(job.shortfall === undefined ? {} : { shortfall: job.shortfall }),
       ...(job.mismatch === undefined ? {} : { mismatch: `The result does not match the request: ${job.mismatch}.` }),
@@ -281,8 +286,8 @@ export async function rateJobFromPage(dirs: Dirs, jobId: string, input: z.infer<
 }
 
 /**
- * One image or video of a Job, by its position in the Job history's record. Only files the history records can be
- * served, and only when they are still on disk and still an image or a video.
+ * One image, video or track of a Job, by its position in the Job history's record. Only files the history records can be
+ * served, and only when they are still on disk and still an image, a video or a sound.
  */
 export async function jobImage(dirs: Dirs, jobId: string, index: string): Promise<ServedFile> {
   const job = await readJob(dirs, jobId);
@@ -295,7 +300,7 @@ export async function jobReference(dirs: Dirs, jobId: string, index: string): Pr
   return readRecordedFile(job && referencesOf(job).map(({ path }) => path), index);
 }
 
-/** An image or video as the settings server sends it. */
+/** An image, video or track as the settings server sends it. */
 export interface ServedFile {
   bytes: Uint8Array;
   contentType: string;
@@ -312,7 +317,7 @@ async function readRecordedFile(paths: string[] | undefined, index: string): Pro
     throw new SettingsError(404, "The file is no longer on disk.");
   }
   const type = fileTypeOf(bytes);
-  if (type === undefined) throw new SettingsError(404, "The file is no longer an image or a video.");
+  if (type === undefined) throw new SettingsError(404, "The file is no longer an image, a video or a sound.");
   return { bytes, contentType: type.mimeType };
 }
 
@@ -323,6 +328,8 @@ function listedPick(pick: PickRecord): ListedPick {
 function listedRating(rating: RatingRecord): ListedRating {
   return { verdict: rating.verdict, reason: rating.reason, ratedAt: rating.ratedAt };
 }
+
+const soundFile = /\.(mp3|wav|m4a|ogg|opus|flac|aac)$/i;
 
 function listedParameters(job: JobRecord): ListedParameters {
   const { requested, chosen } = listedRequest(job.parameters);
@@ -336,6 +343,7 @@ function listedParameters(job: JobRecord): ListedParameters {
         path,
         thumbnail: `/api/jobs/${encodeURIComponent(job.id)}/references/${index}`,
         ...(frame === undefined ? {} : { frame }),
+        ...(soundFile.test(path) ? { sound: true as const } : {}),
         ...(source === undefined ? {} : { sourceJob: { jobId: source.jobId, result: source.result } }),
       };
     }),

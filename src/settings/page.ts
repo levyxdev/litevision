@@ -115,6 +115,7 @@ export function renderPage(nonce: string): string {
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
   .thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
   .thumb.video { width: 192px; height: 108px; }
+  .thumb.music { width: 300px; height: 54px; border: 0; background: none; }
   .thumb.placeholder { display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px;
     font-size: 11px; color: var(--muted); border-style: dashed; }
   .result-thumb { margin: 0; display: grid; gap: 4px; width: min-content; }
@@ -215,7 +216,7 @@ export function renderPage(nonce: string): string {
       <div class="fields">
         <div class="field"><label for="model-provider">Provider</label><select id="model-provider" required></select></div>
         <div class="field"><label for="model-protocol">Protocol</label><select id="model-protocol" required></select></div>
-        <div class="field"><label for="model-modality">Makes</label><select id="model-modality" required><option value="image">Images</option><option value="video">Videos</option></select></div>
+        <div class="field"><label for="model-modality">Makes</label><select id="model-modality" required><option value="image">Images</option><option value="video">Videos</option><option value="music">Music</option></select></div>
         <div class="field wide">
           <label for="model-id">Model id</label>
           <div class="inline"><input id="model-id" required spellcheck="false" list="model-ids" placeholder="gpt-image-1"><button id="fetch-models" type="button">Fetch model list</button></div>
@@ -241,7 +242,7 @@ export function renderPage(nonce: string): string {
       <select id="filter-outcome" aria-label="Status">
         <option value="">Any status</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="running">Running</option>
       </select>
-      <select id="filter-modality" aria-label="Images or videos"><option value="">Images and videos</option><option value="image">Images</option><option value="video">Videos</option></select>
+      <select id="filter-modality" aria-label="Images, videos or music"><option value="">Images, videos and music</option><option value="image">Images</option><option value="video">Videos</option><option value="music">Music</option></select>
       <span id="job-count" class="count" aria-live="polite"></span>
     </div>
     <div id="select-banner" class="banner" hidden></div>
@@ -531,12 +532,15 @@ function optionStatusesView(statuses) {
     el("div", { className: "note", textContent: "What litevision has learned about the provider_options sent to this Model, from its results and the Provider's errors; your Ratings never change it. Honoured: the result matched. Ignored: it did not. Rejected: the Provider refused it. Accepted: not refused, effect unknown. Read-only: to always send a value, set it in Standing Options." }));
 }
 
+// What a Model of each Modality makes.
+const makes = { image: "Images", video: "Videos", music: "Music" };
+
 function modelCard(model) {
   const alias = el("input", { value: model.alias, spellcheck: false });
   const provider = el("select", {}, ...options(providerIds.includes(model.provider) ? providerIds : [model.provider, ...providerIds], model.provider));
   const modelId = el("input", { value: model.modelId, spellcheck: false });
   const protocol = el("select", {}, ...options(protocols.includes(model.protocol) ? protocols : [model.protocol, ...protocols], model.protocol));
-  const modality = el("select", {}, ...options(["image", "video"], model.modality));
+  const modality = el("select", {}, ...options(["image", "video", "music"], model.modality));
   // A local Model's Provider, model id and Protocol are set by local install.
   if (model.local) for (const input of [provider, modelId, protocol]) input.disabled = true;
   const notes = notesField(model.notes);
@@ -576,7 +580,7 @@ function modelCard(model) {
     el("summary", {},
       el("h3", { textContent: model.alias }),
       el("span", { className: "summary-meta", textContent: model.modelId + " on " + model.provider }),
-      el("span", { className: "chip", textContent: model.modality === "video" ? "Videos" : "Images" }),
+      el("span", { className: "chip", textContent: makes[model.modality] }),
       ...(model.default ? [el("span", { className: "chip accent", textContent: "Default " + model.modality })] : []),
       ...(flagged === 0 ? [] : [el("span", { className: "chip ignored", title: "Some provider_options were Ignored or Rejected: open to see which.", textContent: flagged + " Ignored or Rejected" })])),
     el("div", { className: "card-body" },
@@ -641,9 +645,9 @@ function setUpAddModelForm() {
     }));
     if (fetchedIds.length === 0) return;
     const hidden = fetchedIds.length - shown.length;
-    const other = modality.value === "image" ? "video" : "image";
+    const others = Object.keys(makes).filter((other) => fetchedIds.some((id) => !shown.includes(id) && knownModalities[id] === other));
     fetchResult.textContent = shown.length + (hidden === 0 ? "" : " " + modality.value) + " model id(s) found"
-      + (hidden === 0 ? "" : ", and " + hidden + " " + other + " model id(s) hidden until Makes says " + (other === "image" ? "Images" : "Videos"))
+      + (hidden === 0 ? "" : ", and " + hidden + " " + others.join(" and ") + " model id(s) hidden until Makes says " + others.map((other) => makes[other]).join(" or "))
       + ". Pick one in the Model id field, or type your own.";
   };
 
@@ -738,10 +742,12 @@ function setUpAddForm() {
   };
 }
 
-/** An image or video of a Job, or a placeholder once the file is gone. */
+/** An image, video or track of a Job, or a placeholder once the file is gone. */
 function thumbnail(job, file) {
   const src = file.thumbnail + "?token=" + encodeURIComponent(token);
-  const media = job.modality === "video"
+  const media = job.modality === "music"
+    ? el("audio", { className: "thumb music", src, title: file.path, controls: true, preload: "metadata" })
+    : job.modality === "video"
     ? el("video", { className: "thumb video", src, title: file.path, controls: true, muted: true, preload: "metadata" })
     : el("img", { className: "thumb", src, alt: file.path, title: file.path, loading: "lazy" });
   media.onerror = () => media.replaceWith(el("div", { className: "thumb placeholder", title: file.path, textContent: "File no longer on disk" }));
@@ -841,7 +847,7 @@ function chosenText(chosen) {
 }
 
 function observedText(observed) {
-  return [observed.width + "x" + observed.height, observed.format, observed.seconds === undefined ? undefined : observed.seconds + " s"]
+  return [observed.width === undefined ? undefined : observed.width + "x" + observed.height, observed.format, observed.seconds === undefined ? undefined : observed.seconds + " s"]
     .filter((part) => part !== undefined).join(" · ");
 }
 
@@ -853,7 +859,7 @@ function optionLine(option) {
 }
 
 function referenceThumbnail(reference) {
-  const media = thumbnail({ modality: "image" }, reference);
+  const media = thumbnail({ modality: reference.sound ? "music" : "image" }, reference);
   const label = reference.frame === "first" ? "First frame" : reference.frame === "last" ? "Last frame" : "";
   const from = reference.sourceJob ? sourceJobLink(reference.sourceJob) : null;
   if (!label && !from) return media;
@@ -893,7 +899,7 @@ function parametersSection(job) {
 function jobCard(job) {
   const when = new Date(job.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   const outcome = job.outcome === "completed"
-    ? (job.modality === "video" ? "Video" : job.files.length + " image(s)")
+    ? (job.modality === "video" ? "Video" : job.files.length + (job.modality === "music" ? " track(s)" : " image(s)"))
     : job.interrupted ? "Interrupted" : job.outcome === "running" ? "Running…" : "Failed";
   const details = [];
   if (job.error) details.push(el("p", { className: "result failure", textContent: job.error }));
@@ -910,6 +916,7 @@ function jobCard(job) {
     el("p", { className: "prompt", textContent: job.prompt }),
     ...(job.files.length === 0 ? [] : [el("div", { className: "thumbs" }, ...job.files.map((file, index) => resultThumbnail(job, file, index)))]),
     ...details,
+    ...(job.lyrics ? [el("details", { className: "params" }, el("summary", { textContent: "Lyrics" }), el("p", { className: "prompt", textContent: job.lyrics }))] : []),
     ...parametersSection(job),
     ...ratingRow(job),
     ...pickRow(job),

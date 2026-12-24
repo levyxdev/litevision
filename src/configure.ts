@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { ConfigError } from "./config.ts";
 import type { Dirs } from "./dirs.ts";
+import { modalities, type Modality } from "./protocols/protocol.ts";
 import { addModel, addModelInput, listModels, setDefaultModel, updateModel, updateModelInput, type ModelView } from "./settings/models.ts";
 import { addProvider, addProviderInput, listProviders, SettingsError, updateProvider, type ProviderView } from "./settings/providers.ts";
 
@@ -29,7 +30,7 @@ export interface ModelSetting {
   provider?: string;
   modelId?: string;
   protocol?: string;
-  modality?: "image" | "video";
+  modality?: Modality;
   /** Model Notes and Standing Options, recorded as the User's change; only the CLI sets them here. */
   notes?: string;
   standingOptions?: Record<string, unknown>;
@@ -125,8 +126,9 @@ export function parseConfigure(subject: "provider" | "model", [action, name, ...
       if (typeof options !== "object" || options === null || Array.isArray(options)) return "--standing-options takes a JSON object.";
       setting.standingOptions = options as Record<string, unknown>;
     } else if (key === "modality") {
-      if (flagValue !== "image" && flagValue !== "video") return "--modality is image or video.";
-      setting.modality = flagValue;
+      const modality = modalities.find((known) => known === flagValue);
+      if (modality === undefined) return "--modality is image, video or music.";
+      setting.modality = modality;
     } else {
       (setting as unknown as Record<string, string>)[key] = flagValue;
     }

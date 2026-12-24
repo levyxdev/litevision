@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { ConfigError } from "./config.ts";
+import { audioTypeOf } from "./audio.ts";
 import type { ReferenceImage } from "./protocols/protocol.ts";
 import { svgRootOf } from "./svg.ts";
 
@@ -31,6 +32,33 @@ export function imageTypeOf(bytes: Uint8Array): ImageType | undefined {
  * the Provider decides whether it takes it (ADR 0010); any other file is refused, having no media type to send it with.
  */
 export async function readReferences(paths: string[], cwd: string): Promise<ReferenceImage[]> {
+  return readFiles(paths, cwd, {
+    what: "Reference image",
+    file: "an image file",
+    typeOf: imageTypeOf,
+    known: "an image litevision recognises: PNG, JPEG, WebP, GIF, AVIF, HEIC or SVG",
+  });
+}
+
+/** Reads a music Job's References from disk, sounds or images, on the same terms as {@link readReferences}. */
+export async function readMusicReferences(paths: string[], cwd: string): Promise<ReferenceImage[]> {
+  return readFiles(paths, cwd, {
+    what: "Reference",
+    file: "a sound or image file",
+    typeOf: (bytes) => audioTypeOf(bytes) ?? imageTypeOf(bytes),
+    known: "a sound or image litevision recognises: MP3, WAV, M4A, OGG, FLAC, AAC, PNG, JPEG, WebP, GIF, AVIF, HEIC or SVG",
+  });
+}
+
+/** What {@link readFiles} accepts, and the words its errors use for it. */
+interface Accepted {
+  what: string;
+  file: string;
+  typeOf(bytes: Uint8Array): ImageType | undefined;
+  known: string;
+}
+
+async function readFiles(paths: string[], cwd: string, { what, file, typeOf, known }: Accepted): Promise<ReferenceImage[]> {
   return Promise.all(
     paths.map(async (given) => {
       const path = resolve(cwd, given);
@@ -39,13 +67,13 @@ export async function readReferences(paths: string[], cwd: string): Promise<Refe
         bytes = new Uint8Array(await readFile(path));
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        if (code === "ENOENT") throw new ConfigError(`Reference image "${given}" does not exist (looked for ${path}).`);
-        if (code === "EISDIR") throw new ConfigError(`Reference image "${given}" is a directory, not an image file.`);
-        throw new ConfigError(`Could not read reference image "${given}": ${(error as Error).message}`);
+        if (code === "ENOENT") throw new ConfigError(`${what} "${given}" does not exist (looked for ${path}).`);
+        if (code === "EISDIR") throw new ConfigError(`${what} "${given}" is a directory, not ${file}.`);
+        throw new ConfigError(`Could not read ${what.toLowerCase()} "${given}": ${(error as Error).message}`);
       }
-      const type = imageTypeOf(bytes);
+      const type = typeOf(bytes);
       if (type === undefined) {
-        throw new ConfigError(`Reference image "${given}" is not an image litevision recognises: PNG, JPEG, WebP, GIF, AVIF, HEIC or SVG.`);
+        throw new ConfigError(`${what} "${given}" is not ${known}.`);
       }
       return { path, fileName: basename(path), mimeType: type.mimeType, bytes };
     }),

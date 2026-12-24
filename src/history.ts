@@ -17,9 +17,9 @@ import type { Modality, ProviderErrorKind, ResumeHandle } from "./protocols/prot
  * one machine-wide lock, so a record another litevision process appends meanwhile is never lost.
  */
 
-/** The `generate_image` or `generate_video` parameters of a Job, as recorded in the Job history. */
+/** The `generate_image`, `generate_video` or `generate_music` parameters of a Job, as recorded in the Job history. */
 export interface JobParameters {
-  /** Always 1 for a video Job. */
+  /** Always 1 for a video or music Job, though a music Job may bring back several tracks. */
   n: number;
   /** Jobs recorded before ADR 0010 only: the `aspect_ratio` the Agent asked for. */
   aspectRatio?: string;
@@ -27,7 +27,7 @@ export interface JobParameters {
   size?: { aspectRatio: string; width: number; height: number };
   /** What the final request asked for, as litevision read it (ADR 0010). Absent on Jobs recorded before. */
   requested?: Requested;
-  /** Absolute paths of the reference images. */
+  /** Absolute paths of the reference images, and for a music Job of its reference sounds. */
   references: string[];
   /** Video Jobs recorded before ADR 0010 only: the length litevision chose, in seconds. */
   seconds?: number;
@@ -79,7 +79,11 @@ export interface JobRecord {
   resume?: ResumeHandle;
   /** What the Provider says a completed Job cost, in its own unit, when it says. */
   cost?: number;
-  /** Why a completed Job has fewer files than `parameters.n`. */
+  /** Music Jobs only: the lyrics and structure the Provider wrote, when it gives them. */
+  lyrics?: string;
+  /** Music Jobs only: the Provider's own id for the result, where a later request can name it to edit the music. */
+  providerResultId?: string;
+  /** Why a completed Job has fewer files than `parameters.n`, or a music Job fewer than the Provider made. */
   shortfall?: string;
   /** What each saved file turned out to be, in the order of `files`; a file litevision could not read is `null`. */
   observed?: Array<MediaFacts | null>;
@@ -99,7 +103,7 @@ export interface SourceJob {
   result: number;
   /** Where the Source Job saved that result. */
   file: string;
-  /** The reference image or video frame of this Job that had its content: absolute path, as in `parameters`. */
+  /** The Reference of this Job that had its content: absolute path, as in `parameters`. */
   reference: string;
 }
 

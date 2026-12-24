@@ -8,6 +8,18 @@
       "inputTokenLimit": 32768,
       "outputTokenLimit": 32768,
       "supportedGenerationMethods": ["generateContent", "countTokens"]
+    },
+    {
+      "name": "models/lyria-4",
+      "version": "4",
+      "displayName": "Lyria 4",
+      "supportedGenerationMethods": ["generateContent"]
+    },
+    {
+      "name": "models/lyria-realtime-exp",
+      "version": "001",
+      "displayName": "Lyria RealTime",
+      "supportedGenerationMethods": ["bidiGenerateMusic"]
     }
   ]
 }

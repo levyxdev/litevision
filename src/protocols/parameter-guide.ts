@@ -1,4 +1,4 @@
-import type { ProtocolAdapter } from "./protocol.ts";
+import type { Modality, ProtocolAdapter } from "./protocol.ts";
 
 /**
  * The Parameter Guide (ADR 0010): what litevision knows in advance about a Model's request parameters, written from
@@ -107,10 +107,10 @@ export interface RequestFields {
 export function fieldsToRead(
   adapter: Pick<ProtocolAdapter, "parameterGuide" | "requestFields">,
   modelId: string,
-  modality: "image" | "video",
+  modality: Modality,
 ): RequestFields {
   const guide = adapter.parameterGuide?.(modelId, modality);
-  const fallback = (modality === "video" ? adapter.requestFields.video : adapter.requestFields.image) ?? { shape: [] };
+  const fallback = adapter.requestFields[modality] ?? { shape: [] };
   if (guide === undefined) return fallback;
   return {
     shape: guide.shapeFields,
@@ -206,13 +206,29 @@ function readResolution(field: string | undefined, body: Record<string, unknown>
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
-/** The image formats litevision reads from a file itself, by the names and media types a request may give them. */
-const readableFormats: Record<string, string> = { png: "png", jpeg: "jpeg", jpg: "jpeg", webp: "webp", gif: "gif", svg: "svg", "svg+xml": "svg" };
+/** The image and sound formats litevision reads from a file itself, by the names and media types a request may give them. */
+const readableFormats: Record<string, string> = {
+  png: "png",
+  jpeg: "jpeg",
+  jpg: "jpeg",
+  webp: "webp",
+  gif: "gif",
+  svg: "svg",
+  "svg+xml": "svg",
+  mp3: "mp3",
+  mpeg: "mp3",
+  wav: "wav",
+  "x-wav": "wav",
+  m4a: "m4a",
+  ogg: "ogg",
+  ogg_opus: "ogg",
+  flac: "flac",
+};
 
 /** The file format a request asks for, e.g. `png` for `PNG` or `image/png`; null when unset or not one litevision can read. */
 function readFormat(field: string | undefined, body: Record<string, unknown>): string | null {
   const value = field === undefined ? undefined : valueAt(body, field);
-  return typeof value === "string" ? (readableFormats[value.trim().toLowerCase().replace(/^image\//, "")] ?? null) : null;
+  return typeof value === "string" ? (readableFormats[value.trim().toLowerCase().replace(/^(image|audio)\//, "")] ?? null) : null;
 }
 
 /** The length in seconds a request asks for; null when the field is missing or cannot be read. */
@@ -225,7 +241,7 @@ function readSeconds(field: string | undefined, body: Record<string, unknown>): 
  * value from the request through the Job history to every tool output.
  */
 export interface Requested {
-  /** The shape, e.g. `16:9` or `3840x2160`; null when unreadable, so the result's shape goes unchecked. */
+  /** The shape, e.g. `16:9` or `3840x2160`; null when unreadable, so the result's shape goes unchecked. Always null for music. */
   shape: string | null;
   /** The resolution tier, as written, e.g. `4K` or `1080P`; null when the request sets none. */
   resolution: string | null;
@@ -245,7 +261,7 @@ export interface Requested {
 }
 
 /** Reads what a request body asks for from the fields to read; the length only for video. */
-export function readRequested(fields: RequestFields, body: Record<string, unknown>, modality: "image" | "video"): Requested {
+export function readRequested(fields: RequestFields, body: Record<string, unknown>, modality: Modality): Requested {
   const shape = readShape(fields.shape, body);
   const resolution = readResolution(fields.resolution, body);
   const tierSize = shape === null || resolution === null ? undefined : fields.tierSizes?.[resolution]?.[shape];

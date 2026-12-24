@@ -11,7 +11,7 @@ import { QueuePlace, withdraw } from "./local/queue.ts";
 import type { Runtime } from "./local/runtime.ts";
 import { fileTypeOf, mediaFactsOf, type MediaFacts } from "./media.ts";
 import type { Requested } from "./protocols/parameter-guide.ts";
-import type { NormalisedRequest, NormalisedVideoRequest } from "./protocols/requests.ts";
+import type { NormalisedMusicRequest, NormalisedRequest, NormalisedVideoRequest } from "./protocols/requests.ts";
 import { providerError, providerLabel, providerSaid } from "./protocols/errors.ts";
 import { adapterForProtocol, credentialFor } from "./protocols/index.ts";
 import { refusedKeyReason, type Platform } from "./platform.ts";
@@ -19,11 +19,14 @@ import { checkResult, mismatchOf } from "./result-check.ts";
 import { contentHash, findSourceJobs } from "./source-jobs.ts";
 import type { OptionInputs } from "./standing-options.ts";
 import {
+  makes,
   ProviderError,
   type GeneratedFile,
   type JobContext,
   type JobImages,
+  type JobMusic,
   type JobVideo,
+  type Modality,
   type ModelTarget,
   type ProtocolAdapter,
   type ProviderErrorKind,
@@ -31,7 +34,7 @@ import {
   type ResumeHandle,
 } from "./protocols/protocol.ts";
 
-/** How long `generate_image`, `generate_video` and `get_job` wait for a Job before saying it is still running. */
+/** How long the generation tools and `get_job` wait for a Job before saying it is still running. */
 export const defaultWaitLimitMs = 120_000;
 
 /** How often asynchronous Protocols ask their Provider whether a Job is done. */
@@ -85,6 +88,10 @@ export interface VideoJobSpec extends SpecBase {
   normalised: NormalisedVideoRequest;
 }
 
+export interface MusicJobSpec extends SpecBase {
+  normalised: NormalisedMusicRequest;
+}
+
 export interface CompletedJob {
   id: string;
   files: string[];
@@ -92,6 +99,10 @@ export interface CompletedJob {
   shortfall?: string;
   /** What each saved file turned out to be, in the order of `files`; `null` where litevision could not tell. */
   observed: Array<MediaFacts | null>;
+  /** Music only: the lyrics and structure the Provider wrote, when it gives them. */
+  lyrics?: string;
+  /** Music only: the Provider's own id for the result, where a later request can name it to edit the music. */
+  providerResultId?: string;
   /** How the result differs from the request (ADR 0006); omitted when it matched as far as litevision can tell. */
   mismatch?: string;
   /** What the final request asked for, as litevision read it (ADR 0010); omitted on Jobs recorded before. */
@@ -104,7 +115,7 @@ function optionParameters({ options }: SpecBase): Pick<JobBase["parameters"], "s
 }
 
 /** Where a Job stands once the wait limit has passed or it has finished. A failed Job is thrown as {@link JobFailedError}. */
-export type JobState = { model: string } & ({ status: "running"; id: string } | ({ status: "completed" } & CompletedJob));
+export type JobState = { model: string; modality: Modality } & ({ status: "running"; id: string } | ({ status: "completed" } & CompletedJob));
 
 /** A Job that did not complete. Its message is safe to show the Agent. */
 export class JobFailedError extends Error {
@@ -190,9 +201,9 @@ class JobAbandoned extends Error {
 }
 
 /** What a Job's records share; the rest of a record says where the Job stands. */
-type JobBase = Omit<JobRecord, "durationMs" | "files" | "hashes" | "outcome" | "resume" | "cost" | "shortfall" | "observed" | "mismatch" | "error">;
+type JobBase = Omit<JobRecord, "durationMs" | "files" | "hashes" | "outcome" | "resume" | "cost" | "lyrics" | "providerResultId" | "shortfall" | "observed" | "mismatch" | "error">;
 
-type JobProgress = Partial<Pick<JobRecord, "files" | "hashes" | "resume" | "cost" | "shortfall" | "observed" | "mismatch" | "error">>;
+type JobProgress = Partial<Pick<JobRecord, "files" | "hashes" | "resume" | "cost" | "lyrics" | "providerResultId" | "shortfall" | "observed" | "mismatch" | "error">>;
 
 const lostMessage = "litevision stopped before this Job finished, so its result is lost; start it again.";
 
@@ -283,13 +294,43 @@ export class JobRunner {
     return this.reply(base, job, wait);
   }
 
+  /** Starts a music Job and waits for it up to the wait limit, or not at all when `wait` is false, as {@link start}. */
+  async startMusic(spec: MusicJobSpec, { wait = true }: StartOptions = {}): Promise<JobState> {
+    const { request } = spec.normalised;
+    const submitMusic = spec.adapter.submitMusic;
+    if (submitMusic === undefined) {
+      throw new ConfigError(`Model "${spec.model.alias}" uses Protocol "${spec.model.protocol}", which litevision cannot make music with.`);
+    }
+    const sourceJobs = await this.sourceJobsOf(request.references);
+    const base = this.baseFor(spec, "music", request.prompt, sourceJobs, {
+      n: 1,
+      requested: spec.normalised.requested,
+      references: request.references.map((reference) => reference.path),
+      ...(spec.outputDir === undefined ? {} : { outputPath: spec.outputDir }),
+      ...(spec.name === undefined ? {} : { name: spec.name }),
+      providerOptions: request.providerOptions,
+      ...optionParameters(spec),
+    });
+    const target = await this.targetOf(spec);
+    await this.append(base, "running", {}, { first: true });
+    const job = this.track(base, spec.credential, spec.adapter, target, async (target, context, control) => {
+      const submitted = await submitMusic.call(spec.adapter, request, target, this.deps.http, context);
+      if (submitted.resumeHandle !== undefined) {
+        await this.append(base, "running", { resume: submitted.resumeHandle });
+        control.submitted(spec.adapter, submitted.resumeHandle, target, this.deps.http);
+      }
+      return musicAsImages(await submitted.wait());
+    });
+    return this.reply(base, job, wait);
+  }
+
   /**
    * What the call that started a Job returns. A Job not waited for is still registered, so its failure is recorded
    * and handled there, and `get` reports it.
    */
   private reply(base: JobBase, job: Promise<CompletedJob>, wait: boolean): Promise<JobState> {
     const registered = this.register(base.id, job);
-    return wait ? this.waitFor(base.model, base.id, registered) : Promise.resolve({ status: "running", id: base.id, model: base.model });
+    return wait ? this.waitFor(base, registered) : Promise.resolve({ status: "running", id: base.id, model: base.model, modality: modalityOf(base) });
   }
 
   /**
@@ -341,9 +382,12 @@ export class JobRunner {
           status: "completed",
           id,
           model: record.model,
+          modality: modalityOf(record),
           files: record.files,
           observed: record.observed ?? record.files.map(() => null),
           ...(record.shortfall === undefined ? {} : { shortfall: record.shortfall }),
+          ...(record.lyrics === undefined ? {} : { lyrics: record.lyrics }),
+          ...(record.providerResultId === undefined ? {} : { providerResultId: record.providerResultId }),
           ...(record.mismatch === undefined ? {} : { mismatch: record.mismatch }),
           ...(record.parameters.requested === undefined ? {} : { requested: record.parameters.requested }),
         };
@@ -353,7 +397,7 @@ export class JobRunner {
       }
       job = this.register(id, this.resume(record));
     }
-    return this.waitFor(record.model, id, job);
+    return this.waitFor(record, job);
   }
 
   /**
@@ -453,16 +497,18 @@ export class JobRunner {
     return job;
   }
 
-  private async waitFor(model: string, id: string, job: Promise<CompletedJob>): Promise<JobState> {
+  private async waitFor(record: Pick<JobRecord, "id" | "model" | "modality">, job: Promise<CompletedJob>): Promise<JobState> {
+    const { id, model } = record;
+    const modality = modalityOf(record);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => resolve(undefined), this.waitLimitMs);
     });
     try {
       const done = await Promise.race([job, limit]);
-      return done === undefined ? { status: "running", id, model } : { status: "completed", model, ...done };
+      return done === undefined ? { status: "running", id, model, modality } : { status: "completed", model, modality, ...done };
     } catch (error) {
-      if (error instanceof JobAbandoned) return { status: "running", id, model };
+      if (error instanceof JobAbandoned) return { status: "running", id, model, modality };
       throw error;
     } finally {
       clearTimeout(timer);
@@ -474,8 +520,8 @@ export class JobRunner {
     const handle = record.resume;
     const base = baseOf(record);
     const adapter = adapterForProtocol(record.protocol);
-    const video = record.modality === "video";
-    const resume = video ? adapter?.resumeVideo : adapter?.resume;
+    const modality = modalityOf(record);
+    const resume = { image: adapter?.resume, video: adapter?.resumeVideo, music: adapter?.resumeMusic }[modality];
     if (handle === undefined || adapter === undefined || resume === undefined) {
       await this.append(base, "failed", { error: { kind: "other", message: lostMessage } });
       throw new JobFailedError(record.id, "other", lostMessage);
@@ -488,7 +534,14 @@ export class JobRunner {
     // This process runs it now: claimed first, so it is not taken for interrupted and deleted meanwhile.
     await this.append(base, "running", { resume: handle });
     const target = { providerId: provider.id, baseUrl: provider.baseUrl ?? "", modelId: record.modelId, credential };
-    if (video) {
+    if (modality === "music") {
+      const resumeMusic = adapter.resumeMusic!;
+      return this.track(base, credential, adapter, target, async (target, context, control) => {
+        control.submitted(adapter, handle, target, this.deps.http);
+        return musicAsImages(await resumeMusic.call(adapter, handle, target, this.deps.http, context).wait());
+      }, true);
+    }
+    if (modality === "video") {
       const resumeVideo = adapter.resumeVideo!;
       return this.track(base, credential, adapter, target, async (target, context, control) => {
         control.submitted(adapter, handle, target, this.deps.http);
@@ -517,7 +570,7 @@ export class JobRunner {
   ): Promise<CompletedJob> {
     // A Provider may echo the Credential back in an error; it must never reach the Agent or the history.
     const safe = (text: string) => redact(text, credential);
-    const { n } = base.parameters;
+    const modality = modalityOf(base);
     const control = new JobControl(adapter.onRuntime === true);
     this.controls.set(base.id, control);
     const context = checkedContext(this.context, () => control.check());
@@ -532,7 +585,9 @@ export class JobRunner {
       if (fetched.downloaded.length === 0) {
         throw fetched.failures[0] ?? providerError("other", base.provider, reasons[0] ?? "it returned nothing.");
       }
-      const files = await this.save(base, fetched.downloaded);
+      // Only an image Job asks for a number of results; a music Job gets as many tracks as its Provider makes.
+      const n = modality === "music" ? result.images.length : base.parameters.n;
+      const files = await this.save(base, fetched.downloaded, n > 1);
       // Recorded with the files, so a later Job that uses one, or a copy of it, as a reference finds this Job.
       const hashes = fetched.downloaded.map((file) => contentHash(file.bytes));
       const observed = fetched.facts;
@@ -541,10 +596,19 @@ export class JobRunner {
         files.length >= n
           ? undefined
           : safe(
-              `Got ${files.length} of ${n} images from ${providerLabel(base.provider)}.${reasons.length === 0 ? "" : ` ${reasons.join(" ")}`}`,
+              `Got ${files.length} of ${n} ${modality === "music" ? "tracks" : makes[modality]} from ${providerLabel(base.provider)}.${reasons.length === 0 ? "" : ` ${reasons.join(" ")}`}`,
             );
       try {
-        await this.append(base, "completed", { files, hashes, shortfall, cost: result.cost, observed, mismatch });
+        await this.append(base, "completed", {
+          files,
+          hashes,
+          shortfall,
+          cost: result.cost,
+          lyrics: result.lyrics,
+          providerResultId: result.providerResultId,
+          observed,
+          mismatch,
+        });
       } catch (error) {
         // The Job was deleted while it ran: its Results go with it.
         if (error instanceof JobDeleted) await Promise.all(files.map((file) => rm(file, { force: true })));
@@ -555,6 +619,8 @@ export class JobRunner {
         files,
         observed,
         ...(shortfall === undefined ? {} : { shortfall }),
+        ...(result.lyrics === undefined ? {} : { lyrics: result.lyrics }),
+        ...(result.providerResultId === undefined ? {} : { providerResultId: result.providerResultId }),
         ...(mismatch === undefined ? {} : { mismatch }),
         ...(base.parameters.requested === undefined ? {} : { requested: base.parameters.requested }),
       };
@@ -588,7 +654,7 @@ export class JobRunner {
     control: JobControl,
     run: RunJob,
     resuming: boolean,
-  ): Promise<JobImages> {
+  ): Promise<JobResults> {
     const place = await QueuePlace.join(this.deps.dirs, base.id, base.modelId);
     const queued = checkedContext(this.context, async () => {
       if (await place.withdrawn()) control.request();
@@ -610,13 +676,13 @@ export class JobRunner {
    * Saves a Job's results under its `name`, or the time it started, in its folder. One at a time, so Jobs finishing
    * together, as in a Comparison, never take the same free name.
    */
-  private save(base: JobBase, files: FileToSave[]): Promise<string[]> {
+  private save(base: JobBase, files: FileToSave[], several: boolean): Promise<string[]> {
     const startedAt = new Date(base.createdAt);
     const folder = base.parameters.outputPath ?? join(this.deps.dirs.output, localDate(startedAt));
     const stem = base.parameters.name === undefined ? undefined : fileStem(base.parameters.name);
     const saving = this.saving.then(async () => {
       await mkdir(folder, { recursive: true });
-      return saveNamed(folder, stem ?? localTime(startedAt), files, base.parameters.n > 1);
+      return saveNamed(folder, stem ?? localTime(startedAt), files, several);
     });
     this.saving = saving.catch(() => undefined);
     return saving;
@@ -647,7 +713,13 @@ export class JobRunner {
 }
 
 /** How a Job runs once litevision knows where its Provider is: submit or pick up, then wait. */
-type RunJob = (target: ModelTarget, context: JobContext, control: JobControl) => Promise<JobImages>;
+type RunJob = (target: ModelTarget, context: JobContext, control: JobControl) => Promise<JobResults>;
+
+/** What a Job of any Modality brought back: its files, with what only music has beside them. */
+type JobResults = JobImages & Pick<JobMusic, "lyrics" | "providerResultId">;
+
+/** A Job recorded before videos existed is an image Job. */
+const modalityOf = (record: Pick<JobRecord, "modality">): Modality => record.modality ?? "image";
 
 /** The Job runner's context, with `check` run after every pause. */
 function checkedContext(context: JobContext, check: () => Promise<void>): JobContext {
@@ -690,6 +762,11 @@ function baseOf(record: JobRecord): JobBase {
 /** A video Job is saved like an image Job with one result. */
 function videoAsImages(result: JobVideo): JobImages {
   return { images: [result.video], ...(result.cost === undefined ? {} : { cost: result.cost }) };
+}
+
+/** A music Job is saved like an image Job with as many results as it has tracks. */
+function musicAsImages({ tracks, ...rest }: JobMusic): JobResults {
+  return { images: tracks, ...rest };
 }
 
 function redact(text: string, credential: string): string {

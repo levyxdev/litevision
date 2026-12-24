@@ -275,11 +275,11 @@ export const apimodels: ProtocolAdapter = {
     return model?.docs_url == null ? undefined : { docsUrl: model.docs_url };
   },
 
-  parameterGuide: (modelId, modality) => apimodelsGuide(modelId, modality),
+  parameterGuide: (modelId, modality) => (modality === "music" ? undefined : apimodelsGuide(modelId, modality)),
 
   // APIMODELS has an image docs index but none for video.
   docsUrl: (modelId, modality = "image") =>
-    apimodelsGuide(modelId, modality)?.sources[0] ?? (modality === "image" ? "https://apimodels.app/docs/image" : "https://apimodels.app/docs"),
+    (modality === "music" ? undefined : apimodelsGuide(modelId, modality))?.sources[0] ?? (modality === "image" ? "https://apimodels.app/docs/image" : "https://apimodels.app/docs"),
 
   requestFields: {
     image: { shape: ["aspect_ratio", "size"], resolution: "resolution", format: "output_format" },

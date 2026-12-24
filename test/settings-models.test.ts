@@ -48,6 +48,7 @@ describe("Models", () => {
       models: [{ ...gptImage, ...notes, default: false }],
       defaultImageModel: null,
       defaultVideoModel: null,
+      defaultMusicModel: null,
     });
   });
 
@@ -92,6 +93,7 @@ describe("Models", () => {
       models: [{ ...gptImage, notes: "", default: true }],
       defaultImageModel: "gpt-image",
       defaultVideoModel: null,
+      defaultMusicModel: null,
     });
 
     expect((await h.send("PUT", "/api/default-image-model", { body: { alias: "missing" } })).status).toBe(404);

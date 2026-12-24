@@ -7,6 +7,7 @@ import { catalog, type Catalog } from "../local/catalog.ts";
 import { detectHardware, type Hardware } from "../local/hardware.ts";
 import { ConfigError } from "../config.ts";
 import { matchRoute, readJsonBody } from "./api.ts";
+import type { ServedFile } from "./job-history.ts";
 import { renderPage } from "./page.ts";
 import { SettingsError } from "./providers.ts";
 
@@ -75,12 +76,7 @@ export async function startSettingsServer(options: SettingsServerOptions): Promi
         response.writeHead(204, commonHeaders);
         response.end();
       } else if ("image" in result) {
-        response.writeHead(200, {
-          "content-type": result.image.contentType,
-          "content-security-policy": "default-src 'none'; sandbox",
-          ...commonHeaders,
-        });
-        response.end(result.image.bytes);
+        sendFile(response, result.image, request.headers.range);
       } else {
         sendJson(response, result.status ?? 200, result.body);
       }
@@ -160,6 +156,34 @@ const commonHeaders = {
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
 };
+
+/**
+ * Sends a Job's file, or the one byte range the browser asks for: without its length and ranges, a player can neither
+ * show how long a track is nor move about in it. A range litevision does not read gets the whole file, as HTTP allows.
+ */
+function sendFile(response: ServerResponse, { bytes, contentType }: ServedFile, range: string | undefined): void {
+  const headers = {
+    "content-type": contentType,
+    "content-security-policy": "default-src 'none'; sandbox",
+    "accept-ranges": "bytes",
+    ...commonHeaders,
+  };
+  const asked = /^bytes=(\d+)-(\d*)$/.exec(range ?? "");
+  if (asked === null) {
+    response.writeHead(200, { ...headers, "content-length": bytes.length });
+    response.end(bytes);
+    return;
+  }
+  const start = Number(asked[1]);
+  const end = Math.min(asked[2] === "" ? Infinity : Number(asked[2]), bytes.length - 1);
+  if (start > end) {
+    response.writeHead(416, { ...headers, "content-range": `bytes */${bytes.length}` });
+    response.end();
+    return;
+  }
+  response.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${bytes.length}`, "content-length": end - start + 1 });
+  response.end(bytes.subarray(start, end + 1));
+}
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", ...commonHeaders });

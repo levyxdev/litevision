@@ -1,4 +1,4 @@
-import type { Config } from "./config.ts";
+import { defaultKey, type Config } from "./config.ts";
 import { isLocalModel, localProviderId } from "./local/provider.ts";
 
 /**
@@ -28,7 +28,7 @@ export function setupScript(config: Config): string {
   }
   for (const model of config.models) {
     if (isLocalModel(model)) continue;
-    const isDefault = config[model.modality === "video" ? "defaultVideoModel" : "defaultImageModel"] === model.alias;
+    const isDefault = config[defaultKey[model.modality]] === model.alias;
     lines.push(
       ...command([
         "model",

@@ -42,7 +42,7 @@ describe("provider set and model set", () => {
       [["model", "set"], "Name the Model's Alias"],
       [["model", "set", "gpt-image", "--size", "1024"], "Unknown option for model set: --size"],
       [["model", "set", "gpt-image", "--provider"], "--provider needs a value."],
-      [["model", "set", "gpt-image", "--modality", "gif"], "--modality is image or video."],
+      [["model", "set", "gpt-image", "--modality", "gif"], "--modality is image, video or music."],
       [["model", "set", "gpt-image", "--standing-options", "[1]"], "--standing-options takes a JSON object."],
       [["model", "set", "gpt-image", "--standing-options", "{"], "--standing-options takes a JSON object."],
     ];

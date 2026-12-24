@@ -32,7 +32,7 @@ Commands:
     --provider <id>           Needed for a new Model, as are --model-id and --protocol
     --model-id <id>
     --protocol <protocol>
-    --modality image|video    A new Model makes images unless this says video
+    --modality image|video|music  A new Model makes images unless this says otherwise
     --default                 Make it the default Model of its Modality
     --notes <text>            Its Model Notes
     --standing-options <json> Its Standing Options, a JSON object`;

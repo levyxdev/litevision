@@ -6,14 +6,16 @@ import {
   type GeneratedImage,
   type JobContext,
   type JobImages,
+  type Modality,
   type ModelIdsResult,
   type ModelTarget,
   type ProtocolAdapter,
   type ProviderTarget,
   type ReferenceImage,
   type SubmittedJob,
+  type SubmittedMusicJob,
 } from "./protocol.ts";
-import { apimartGuide } from "./guides/apimart.ts";
+import { apimartGuide, apimartMusicGuide } from "./guides/apimart.ts";
 import { multipartBody } from "./multipart.ts";
 import { sendToProvider } from "./send.ts";
 import { gatherTaskImages, tasksFromHandle, tasksHandle, tasksHandleSchema, type SubmittedTasks } from "./tasks.ts";
@@ -23,7 +25,8 @@ import { gatherTaskImages, tasksFromHandle, tasksHandle, tasksHandleSchema, type
  * or to a model's own route such as Midjourney's `/midjourney/generations`, each polled at `/tasks/{task_id}` until it
  * completes. Result links expire after 24 hours, so the Job runner
  * downloads them as soon as a task completes. Every model has its own docs page and request fields; this Protocol sets
- * only the fields they share and passes the rest through from `provider_options`.
+ * only the fields they share and passes the rest through from `provider_options`. Music is one task submitted to
+ * `/music/generations` and polled at `/music/tasks/{task_id}`.
  */
 
 const docsBase = "https://docs.apimart.ai/en/api-reference/images";
@@ -35,6 +38,8 @@ const errorSchema = z.object({
     type: z.string().nullish(),
   }),
 });
+
+const taskErrorSchema = errorSchema.shape.error.extend({ reason: z.string().nullish() });
 
 const submittedSchema = z.object({
   data: z.array(z.object({ task_id: z.string() })).min(1),
@@ -57,7 +62,13 @@ const taskSchema = z.object({
           .optional(),
       })
       .nullish(),
-    error: errorSchema.shape.error.extend({ reason: z.string().nullish() }).nullish(),
+    error: taskErrorSchema.nullish(),
+  }),
+});
+
+const musicTaskSchema = z.object({
+  data: taskSchema.shape.data.extend({
+    result: z.object({ music: z.array(z.object({ audio_url: z.string().nullish(), lyrics: z.string().nullish() })).optional() }).nullish(),
   }),
 });
 
@@ -173,24 +184,25 @@ async function submitTask(
   return parsed.data.data[0]!.task_id;
 }
 
-/** Polls one task until it ends, and returns its images or its typed error. */
-async function pollTask(taskId: string, svg: boolean, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<JobImages> {
+/** Polls the task at `path` until it completes and returns it, or throws its typed error. */
+async function pollTask<Task extends z.infer<typeof taskSchema>["data"] | z.infer<typeof musicTaskSchema>["data"]>(
+  path: string,
+  taskId: string,
+  schema: z.ZodType<{ data: Task }>,
+  target: ModelTarget,
+  http: HttpTransport,
+  context: JobContext,
+): Promise<Task> {
   // `language=en` asks for the error message of a failed task in English.
-  const url = `${baseUrlOf(target)}/tasks/${encodeURIComponent(taskId)}?language=en`;
+  const url = `${baseUrlOf(target)}/${path}/${encodeURIComponent(taskId)}?language=en`;
   for (;;) {
     // A failed check is retried without submitting the task again.
     const response = await sendToProvider(http, target.providerId, url, { headers: headers(target.credential) }, { context, poll: true });
     if (!response.ok) throw await errorOf(response, target.providerId);
-    const parsed = taskSchema.safeParse(await response.json().catch(() => undefined));
+    const parsed = schema.safeParse(await response.json().catch(() => undefined));
     if (!parsed.success) throw providerError("other", target.providerId, `its status for task ${taskId} could not be read.`);
     const task = parsed.data.data;
-    if (task.status === "completed") {
-      const images = (task.result?.images ?? [])
-        .flatMap((image) => image.svg_url ?? (svg ? [image.url].flat().slice(0, 1) : image.url))
-        .map((url): GeneratedImage => ({ url }));
-      if (images.length === 0) throw providerError("other", target.providerId, `task ${taskId} completed without images.`);
-      return { images, ...(task.cost === undefined ? {} : { cost: task.cost }) };
-    }
+    if (task.status === "completed") return task;
     if (task.status === "failed") {
       const error = task.error ?? undefined;
       // A Midjourney task fails this way on a field its version does not take, e.g. `quality` on Niji 8 (#84).
@@ -205,16 +217,52 @@ async function pollTask(taskId: string, svg: boolean, target: ModelTarget, http:
       throw providerError(kind, target.providerId, error?.message ?? `task ${taskId} failed.`, kind === "rejected_option" ? flagsNamed(error?.message) : []);
     }
     if (task.status === "cancelled") throw providerError("other", target.providerId, `task ${taskId} was cancelled.`);
-    // "pending" or "processing".
+    // "pending" or "processing", or for music "unknown", which APIMart says to keep checking.
     await context.pause();
   }
 }
+
+/** The images of one task, once it completes. */
+async function pollImages(taskId: string, svg: boolean, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<JobImages> {
+  const task = await pollTask("tasks", taskId, taskSchema, target, http, context);
+  const images = (task.result?.images ?? [])
+    .flatMap((image) => image.svg_url ?? (svg ? [image.url].flat().slice(0, 1) : image.url))
+    .map((url): GeneratedImage => ({ url }));
+  if (images.length === 0) throw providerError("other", target.providerId, `task ${taskId} completed without images.`);
+  return { images, ...(task.cost === undefined ? {} : { cost: task.cost }) };
+}
+
+const musicResumeSchema = z.object({ musicTaskId: z.string().min(1) });
+
+/** Waits for a music task: every track it made, and their lyrics, once each where the tracks sing the same ones. */
+function waitForMusic(musicTaskId: string, target: ModelTarget, http: HttpTransport, context: JobContext): SubmittedMusicJob {
+  return {
+    resumeHandle: { musicTaskId },
+    async wait() {
+      const task = await pollTask("music/tasks", musicTaskId, musicTaskSchema, target, http, context);
+      const music = task.result?.music ?? [];
+      const tracks = music.flatMap(({ audio_url }) => (audio_url ? [{ url: audio_url }] : []));
+      if (tracks.length === 0) throw providerError("other", target.providerId, `task ${musicTaskId} completed without music.`);
+      const lyrics = [...new Set(music.flatMap(({ lyrics }) => (lyrics?.trim() ? [lyrics.trim()] : [])))].join("\n\n");
+      return { tracks, ...(lyrics === "" ? {} : { lyrics }), ...(task.cost === undefined ? {} : { cost: task.cost }) };
+    },
+  };
+}
+
+/**
+ * The music models of `/music/generations`, which APIMart's model list does not say are music, and the field each reads
+ * the prompt from. Any other model id gets `prompt`.
+ */
+const musicModels: Record<string, { promptField: string }> = {
+  "ai-music": { promptField: "prompt" },
+  flowmusic: { promptField: "sound_prompt" },
+};
 
 /** Waits for every task of a Job; see {@link gatherTaskImages}. */
 function waitForTasks(tasks: SubmittedTasks, svg: boolean, target: ModelTarget, http: HttpTransport, context: JobContext): SubmittedJob {
   return {
     resumeHandle: svg ? { ...tasksHandle(tasks), svg } : tasksHandle(tasks),
-    wait: () => gatherTaskImages(tasks, target.providerId, (taskId) => pollTask(taskId, svg, target, http, context)),
+    wait: () => gatherTaskImages(tasks, target.providerId, (taskId) => pollImages(taskId, svg, target, http, context)),
   };
 }
 
@@ -225,7 +273,7 @@ const modelListSchema = z.object({
   data: z.array(z.object({ id: z.string(), category: z.string().optional() })),
 });
 
-/** `GET {baseUrl}/models` with categories, keeping only image models. */
+/** `GET {baseUrl}/models` with categories, keeping only image models, and the music models APIMart's docs name. */
 async function fetchModelIds(target: ProviderTarget, http: HttpTransport): Promise<ModelIdsResult> {
   const label = providerLabel(target.providerId);
   let response: Response;
@@ -242,14 +290,18 @@ async function fetchModelIds(target: ProviderTarget, http: HttpTransport): Promi
   const parsed = modelListSchema.safeParse(await response.json().catch(() => undefined));
   if (!parsed.success) return { ok: false, message: `${label} answered, but not with an APIMart model list. Check the base URL.` };
   const ids = parsed.data.data.filter((model) => model.category === "image").map((model) => model.id);
-  return { ok: true, modelIds: ids.sort() };
+  const modalities: Record<string, Modality> = {
+    ...Object.fromEntries(ids.map((id) => [id, "image" as const])),
+    ...Object.fromEntries(Object.keys(musicModels).map((id) => [id, "music" as const])),
+  };
+  return { ok: true, modelIds: Object.keys(modalities).sort(), modalities };
 }
 
 export const apimart: ProtocolAdapter = {
   async fetchModelInfo(target, http) {
     // APIMart answers most model ids with one generic schema, so the Parameter Guide wins wherever it covers the model
     // id, and the schema only fills the gaps (ADR 0019).
-    if (apimartGuide(target.modelId) !== undefined) return undefined;
+    if (apimartGuide(target.modelId) !== undefined || apimartMusicGuide(target.modelId) !== undefined) return undefined;
     const response = await http(`${baseUrlOf(target)}/models/${encodeURIComponent(target.modelId)}/schema`, {
       headers: headers(target.credential),
     });
@@ -260,14 +312,15 @@ export const apimart: ProtocolAdapter = {
     return parameterSchema === undefined ? undefined : { parameterSchema };
   },
 
-  docsUrl: (modelId) => {
+  docsUrl: (modelId, modality) => {
+    if (modality === "music") return apimartMusicGuide(modelId)?.sources[0] ?? "https://docs.apimart.ai/en";
     const model = known(modelId);
     return model === undefined ? "https://docs.apimart.ai/en" : `${docsBase}/${model.docsPage}`;
   },
 
-  parameterGuide: (modelId, modality) => (modality === "image" ? apimartGuide(modelId) : undefined),
+  parameterGuide: (modelId, modality) => (modality === "image" ? apimartGuide(modelId) : modality === "music" ? apimartMusicGuide(modelId) : undefined),
 
-  requestFields: { image: { shape: ["size"], resolution: "resolution" } },
+  requestFields: { image: { shape: ["size"], resolution: "resolution" }, music: { shape: [], format: "audio_format" } },
 
   reservedOptions: ["model", "prompt", "image_urls"],
 
@@ -297,10 +350,29 @@ export const apimart: ProtocolAdapter = {
     return waitForTasks(tasksFromHandle(parsed.data), parsed.data.svg ?? false, target, http, context);
   },
 
+  // Between them, the fields every music model reads the prompt from.
+  reservedMusicOptions: ["model", "prompt", "sound_prompt"],
+
+  async submitMusic(request, target, http, context) {
+    if (request.references.length > 0) {
+      throw providerError("unsupported", target.providerId, "its music generation takes no references, so nothing was sent. Leave out `references` and describe the music in the prompt.");
+    }
+    const promptField = musicModels[target.modelId.toLowerCase()]?.promptField ?? "prompt";
+    const body = { model: target.modelId, [promptField]: request.prompt, ...request.providerOptions };
+    const taskId = await submitTask("music/generations", body, Object.keys(request.providerOptions), target, http, context);
+    return waitForMusic(taskId, target, http, context);
+  },
+
+  resumeMusic(handle, target, http, context) {
+    const parsed = musicResumeSchema.safeParse(handle);
+    if (!parsed.success) throw providerError("other", target.providerId, "the Job history holds no task id to pick the music Job up from.");
+    return waitForMusic(parsed.data.musicTaskId, target, http, context);
+  },
+
   async testConnection(target, http) {
     const list = await fetchModelIds(target, http);
     if (!list.ok) return list;
-    return { ok: true, message: `Connected to Provider "${target.providerId}". It offers ${list.modelIds.length} image model id(s).` };
+    return { ok: true, message: `Connected to Provider "${target.providerId}". It offers ${Object.values(list.modalities ?? {}).filter((modality) => modality === "image").length} image model id(s).` };
   },
 
   listModelIds: fetchModelIds,

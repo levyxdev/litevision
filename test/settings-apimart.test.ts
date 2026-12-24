@@ -41,10 +41,14 @@ describe("an APIMart Provider in the settings page", () => {
     expect(response.text).not.toContain(apiKey);
   });
 
-  test("lists only the image models APIMart offers", async () => {
+  test("lists the image models APIMart offers and the music models its docs name", async () => {
     const h = await start({ ...saved, routes: { [modelsUrl]: fixture("apimart/models.json") } });
     const response = await h.send("POST", "/api/providers/apimart/model-ids", { body: { protocol: "apimart" } });
 
-    expect(response.json()).toEqual({ result: "success", modelIds: ["gemini-3-pro-image-preview", "gpt-image-2", "seedream-4.5"] });
+    expect(response.json()).toEqual({
+      result: "success",
+      modelIds: ["ai-music", "flowmusic", "gemini-3-pro-image-preview", "gpt-image-2", "seedream-4.5"],
+      modalities: { "ai-music": "music", flowmusic: "music", "gemini-3-pro-image-preview": "image", "gpt-image-2": "image", "seedream-4.5": "image" },
+    });
   });
 });

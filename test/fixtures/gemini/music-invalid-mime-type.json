@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "The value 'audio/ogg' is not supported for 'response_format.mime_type'. Supported values: 'audio/mp3', 'audio/ogg_opus', 'audio/l16', 'audio/wav', 'audio/alaw', 'audio/mulaw'.",
+    "code": "invalid_request"
+  }
+}

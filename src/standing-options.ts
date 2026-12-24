@@ -79,7 +79,8 @@ function collectStanding(standing: Record<string, unknown>, job: Record<string, 
 export function reservedFields(protocol: string, modality: Modality): readonly string[] {
   const adapter = adapterForProtocol(protocol);
   if (adapter === undefined) return [];
-  return modality === "video" ? (adapter.reservedVideoOptions ?? []) : adapter.reservedOptions;
+  if (modality === "video") return adapter.reservedVideoOptions ?? [];
+  return modality === "music" ? (adapter.reservedMusicOptions ?? []) : adapter.reservedOptions;
 }
 
 /** Why a value cannot be a Model's Standing Options, in words the User can act on; undefined when it can. */

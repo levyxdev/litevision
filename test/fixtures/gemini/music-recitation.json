@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "Request blocked due to copyright/recitation content. Please modify your input and retry.",
+    "code": "recitation"
+  }
+}

@@ -330,7 +330,7 @@ describe("settings page with a Gemini Provider", () => {
     const response = await settings.send("POST", "/api/providers/gemini/test-connection", { body: { protocol: "gemini" } });
 
     expect(response.json()).toEqual({ result: "success", message: expect.stringContaining('Connected to Provider "gemini"') });
-    expect(response.json().message).toContain("3 image model id(s)");
+    expect(response.json().message).toContain("3 image and 1 music model id(s)");
     expect(settings.requests[0]!.headers.get("x-goog-api-key")).toBe(apiKey);
     expect(settings.requests[0]!.url).not.toContain(apiKey);
   });
@@ -345,13 +345,14 @@ describe("settings page with a Gemini Provider", () => {
     expect(response.text).not.toContain(apiKey);
   });
 
-  test("the model list holds only image model ids, across every page, without the models/ prefix", async () => {
+  test("the model list holds only image and music model ids, with what each makes, across every page, without the models/ prefix", async () => {
     settings = await startSettingsHarness({ ...saved, routes: pages });
     const response = await settings.send("POST", "/api/providers/gemini/model-ids", { body: { protocol: "gemini" } });
 
     expect(response.json()).toEqual({
       result: "success",
-      modelIds: ["gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1"],
+      modelIds: ["gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1", "lyria-4"],
+      modalities: { "gemini-2.5-flash-image": "image", "gemini-3.1-flash-image": "image", "gemini-nano-banana-2.1": "image", "lyria-4": "music" },
     });
     expect(settings.requests).toHaveLength(2);
   });

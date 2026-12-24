@@ -1,8 +1,8 @@
 import { ConfigError, type Model } from "../config.ts";
 import { isPlainObject } from "../config-store.ts";
-import { readReferences } from "../images.ts";
+import { readMusicReferences, readReferences } from "../images.ts";
 import { fieldsToRead, readRequested, type Requested } from "./parameter-guide.ts";
-import type { ImageRequest, ProtocolAdapter, VideoRequest } from "./protocol.ts";
+import type { ImageRequest, MusicRequest, ProtocolAdapter, VideoRequest } from "./protocol.ts";
 
 /**
  * Turns the generation tools' parameters into requests in litevision's own terms (ADR 0010). Only `provider_options`
@@ -40,6 +40,21 @@ export interface VideoParameters {
 
 export interface NormalisedVideoRequest {
   request: VideoRequest;
+  /** What the request asks for, as litevision read it; whatever it could not read goes unchecked. */
+  requested: Requested;
+}
+
+/** The `generate_music` parameters. */
+export interface MusicParameters {
+  prompt: string;
+  /** Local paths as the Agent gave them. */
+  references: string[];
+  /** The Agent's `provider_options` merged over the Model's Standing Options. */
+  providerOptions: Record<string, unknown>;
+}
+
+export interface NormalisedMusicRequest {
+  request: MusicRequest;
   /** What the request asks for, as litevision read it; whatever it could not read goes unchecked. */
   requested: Requested;
 }
@@ -111,5 +126,19 @@ export async function normaliseVideoRequest(
       providerOptions: parameters.providerOptions,
     },
     requested: readRequested(fieldsToRead(adapter, model.modelId, "video"), parameters.providerOptions, "video"),
+  };
+}
+
+export async function normaliseMusicRequest(
+  parameters: MusicParameters,
+  model: Model,
+  adapter: ProtocolAdapter,
+  cwd: string,
+): Promise<NormalisedMusicRequest> {
+  refuseReserved(parameters.providerOptions, adapter.reservedMusicOptions ?? [], "the prompt, `references` and `model`");
+  const references = await readMusicReferences(parameters.references, cwd);
+  return {
+    request: { prompt: parameters.prompt, references, providerOptions: parameters.providerOptions },
+    requested: readRequested(fieldsToRead(adapter, model.modelId, "music"), parameters.providerOptions, "music"),
   };
 }

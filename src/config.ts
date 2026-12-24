@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Dirs } from "./dirs.ts";
-import { modalities, type Modality } from "./protocols/protocol.ts";
+import { generationTool, makes, modalities, type Modality } from "./protocols/protocol.ts";
 
 export const providerSchema = z.object({
   id: z.string().min(1),
@@ -53,6 +53,7 @@ const configSchema = z.object({
   models: z.array(modelSchema).default([]),
   defaultImageModel: z.string().optional(),
   defaultVideoModel: z.string().optional(),
+  defaultMusicModel: z.string().optional(),
 });
 
 export const credentialsSchema = z.record(z.string(), z.object({ apiKey: z.string().min(1) }));
@@ -116,7 +117,7 @@ export interface ResolvedModel {
 }
 
 /** Where the Config keeps each Modality's default Model. */
-export const defaultKey = { image: "defaultImageModel", video: "defaultVideoModel" } as const;
+export const defaultKey = { image: "defaultImageModel", video: "defaultVideoModel", music: "defaultMusicModel" } as const satisfies Record<Modality, string>;
 
 /** The default Model's Alias for a Modality, when one is set and that Model exists with that Modality. */
 export function defaultModelAlias(config: Config, modality: Modality = "image"): string | undefined {
@@ -129,7 +130,7 @@ export function resolveModel(config: Config, alias: string | undefined, modality
   const ofModality = config.models.filter((model) => model.modality === modality);
   const wanted = alias ?? config[defaultKey[modality]];
   const model = config.models.find((candidate) => candidate.alias === wanted);
-  // Naming a Model of the other Modality gets pointed at the right tool, even when none of this Modality exist.
+  // Naming a Model of another Modality gets pointed at the right tool, even when none of this Modality exist.
   if (ofModality.length === 0 && (alias === undefined || model === undefined)) throw needsSettings(`litevision has no ${modality} Model configured yet.`);
 
   const known = ofModality.map((candidate) => candidate.alias).join(", ");
@@ -141,10 +142,9 @@ export function resolveModel(config: Config, alias: string | undefined, modality
     throw new ConfigError(`Unknown Model Alias "${wanted}". Known ${modality} Model Aliases: ${known}.`);
   }
   if (model.modality !== modality) {
-    if (alias === undefined) throw needsSettings(`The default ${modality} Model "${wanted}" makes ${model.modality}s. Pass \`model\` with one of: ${known}. Or:`);
-    const tool = model.modality === "video" ? "generate_video" : "generate_image";
+    if (alias === undefined) throw needsSettings(`The default ${modality} Model "${wanted}" makes ${makes[model.modality]}. Pass \`model\` with one of: ${known}. Or:`);
     throw new ConfigError(
-      `Model "${model.alias}" generates ${model.modality}s, not ${modality}s. Use \`${tool}\` for it${ofModality.length === 0 ? "" : `, or one of these ${modality} Models: ${known}`}.`,
+      `Model "${model.alias}" generates ${makes[model.modality]}, not ${makes[modality]}. Use \`${generationTool[model.modality]}\` for it${ofModality.length === 0 ? "" : `, or one of these ${modality} Models: ${known}`}.`,
     );
   }
   const provider = config.providers.find((candidate) => candidate.id === model.provider);

@@ -1,6 +1,6 @@
 ---
 name: litevision
-description: Writing prompts for litevision's generate_image, generate_video and generate_comparison, when to look at a result, when to propose a Comparison or new Model Notes, and setting up a local Model on the User's machine.
+description: Writing prompts for litevision's generate_image, generate_video, generate_music and generate_comparison, when to look at a result, when to propose a Comparison or new Model Notes, and setting up a local Model on the User's machine.
 ---
 
 # litevision
@@ -16,6 +16,18 @@ Drawn from the Model makers' own prompting guides (Sources, below).
 - **Exact counts and positions**: "three lemons in a row on the left half, a knife lying diagonally at the bottom right", rather than "some lemons".
 - **Say what should be there**: "an empty, deserted street" rather than "no cars". FLUX has no negative prompt at all.
 - **With reference images**, name each by position ("image 1", "image 2") and say what it is for: litevision sends `references` in the order given and has no field for an image's role, so the prompt carries it. "Image 1 is the person; image 2 is only a layout guide, take nothing else from it." Say what changes, then list what must stay unchanged (identity, pose, layout, lighting, text): "Change only the jacket to red leather; keep the face, pose, background and lighting of image 1 exactly as they are".
+
+## Write a music prompt
+
+The rules above are for pictures. For `generate_music`:
+
+- **Describe the sound**: genre, mood, tempo in BPM, key, the instruments, the voice, and how the song moves from part to part. Say "instrumental only, no vocals" when there should be no singing, unless the Model has a field for it.
+- **Name the style, not the artist or the song**: a prompt that imitates one, or quotes its lyrics, may be blocked.
+- **Lyrics** stay in the language they are sung in, under tags such as `[Verse]` and `[Chorus]`. Where they go differs by Model: in the prompt for Lyria on Gemini, in `lyrics` for `flowmusic`, and in the prompt with `custom: true` for `ai-music`, whose style then goes in `style`.
+- **Length** goes in the Model's own field, or in the prompt where it has none ("a 90-second song"); either way it is a target, so read the real one in `observed`.
+- **To change a Lyria 4 track**, send its `provider_result_id` as `previous_interaction_id` and say only what should change.
+
+You cannot hear a track. Report its lyrics, format and length, and leave how it sounds to the User.
 
 ## Set the size, resolution and length
 
@@ -57,6 +69,7 @@ Propose new Model Notes when a Rating or Pick shows something the Model's Notes 
 
 - OpenAI, Image prompting: https://developers.openai.com/api/docs/guides/image-prompting
 - Google, Nano Banana image generation, "Prompting guide and strategies": https://ai.google.dev/gemini-api/docs/image-generation
+- Google, Lyria music generation and prompt guide: https://ai.google.dev/gemini-api/docs/music-generation, https://ai.google.dev/gemini-api/docs/lyria-prompt-guide
 - Black Forest Labs, Prompting Basics and Technical Parameters: https://docs.bfl.ai/guides/prompting_unified_basics, https://docs.bfl.ai/guides/prompting_unified_technical; Together AI, FLUX quickstart, "Prompting best practices": https://docs.together.ai/docs/quickstart-flux
 - ByteDance, Seedream 4.0-4.5 prompt guide: https://docs.byteplus.com/en/docs/modelark/seedream-4-0-5-0-prompt-guide
 

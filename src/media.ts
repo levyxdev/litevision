@@ -1,3 +1,4 @@
+import { audioSeconds, audioTypeOf } from "./audio.ts";
 import { imageTypeOf, type ImageType } from "./images.ts";
 import { svgSize } from "./svg.ts";
 
@@ -8,21 +9,25 @@ import { svgSize } from "./svg.ts";
 
 /** What litevision could read from a result file's header. */
 export interface MediaFacts {
-  width: number;
-  height: number;
+  /** In pixels; absent for a sound, which has no size. */
+  width?: number;
+  height?: number;
   /**
-   * The file format its header names: png, jpeg, webp, gif, svg, mp4 or mov. Absent on files saved before litevision
+   * The file format its header names: png, jpeg, webp, gif, svg, mp4, mov, mp3, wav, m4a, ogg, flac or aac. Absent on files saved before litevision
    * recorded it.
    */
   format?: string;
-  /** Videos only, when the container says. */
+  /** Videos and sounds only, when the file says. */
   seconds?: number;
 }
 
-/** Recognises an image or a video by its content; undefined when it is neither. */
+/** Recognises an image, a video or a sound by its content; undefined when it is none of them. */
 export function fileTypeOf(bytes: Uint8Array): ImageType | undefined {
   const image = imageTypeOf(bytes);
   if (image !== undefined) return image;
+  // Before the videos: an M4A is an MP4 that holds only sound.
+  const audio = audioTypeOf(bytes);
+  if (audio !== undefined) return audio;
   if (ascii(bytes, 4, 8) === "ftyp") {
     return ascii(bytes, 8, 12).startsWith("qt") ? { extension: "mov", mimeType: "video/quicktime" } : { extension: "mp4", mimeType: "video/mp4" };
   }
@@ -30,9 +35,17 @@ export function fileTypeOf(bytes: Uint8Array): ImageType | undefined {
   return undefined;
 }
 
-/** The pixel size and format, and for a video its length, of a PNG, JPEG, WebP, GIF, SVG or MP4 file; undefined when it cannot be read. */
+/**
+ * The pixel size and format of an image or a video, and the length of a video or a sound; undefined when the file cannot
+ * be read. A sound whose length cannot be told still gives its format.
+ */
 export function mediaFactsOf(bytes: Uint8Array): MediaFacts | undefined {
-  const extension = fileTypeOf(bytes)?.extension;
+  const type = fileTypeOf(bytes);
+  if (type?.mimeType.startsWith("audio/")) {
+    const seconds = audioSeconds(bytes, type.extension);
+    return { format: type.extension, ...(seconds === undefined ? {} : { seconds }) };
+  }
+  const extension = type?.extension;
   const facts = sizeOf(bytes, extension);
   return facts === undefined ? undefined : { ...facts, format: extension === "jpg" ? "jpeg" : extension! };
 }

@@ -1,0 +1,8 @@
+{
+  "code": 200,
+  "data": {
+    "id": "task_01MUSIC00000000000000000000",
+    "status": "failed",
+    "error": { "message": "Music generation failed, please try again", "type": "task_failed", "code": "task_failed" }
+  }
+}

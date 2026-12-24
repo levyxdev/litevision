@@ -185,9 +185,9 @@ async function fetchModelIds(target: ProviderTarget, http: HttpTransport): Promi
 export const together: ProtocolAdapter = {
   // Together's model list gives each model's type and price, but not its parameters, so there is no `fetchModelInfo`.
 
-  parameterGuide: (modelId, modality) => togetherGuide(modelId, modality),
+  parameterGuide: (modelId, modality) => (modality === "music" ? undefined : togetherGuide(modelId, modality)),
 
-  docsUrl: (modelId, modality = "image") => togetherGuide(modelId, modality)?.sources[0] ?? genericDocs[modality],
+  docsUrl: (modelId, modality = "image") => (modality === "music" ? "https://docs.together.ai" : (togetherGuide(modelId, modality)?.sources[0] ?? genericDocs[modality])),
 
   requestFields: {
     image: { shape: [{ width: "width", height: "height" }, "aspect_ratio"], format: "output_format" },

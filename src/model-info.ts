@@ -8,7 +8,7 @@ import type { HttpTransport } from "./http.ts";
 import { adapterFor, credentialFor } from "./protocols/index.ts";
 import type { Platform } from "./platform.ts";
 import type { ParameterGuide } from "./protocols/parameter-guide.ts";
-import type { ProviderModelInfo } from "./protocols/protocol.ts";
+import { aModel, makes, type ProviderModelInfo } from "./protocols/protocol.ts";
 
 /**
  * What litevision knows about one Model's parameters (ADR 0010): the built-in Parameter Guide, and the Provider's own
@@ -58,16 +58,16 @@ function cacheKey({ model, provider }: ResolvedModel): string {
 }
 
 /**
- * Everything known about a Model, of either Modality. Asks the Provider when the cached answer is missing or older than
+ * Everything known about a Model, of any Modality. Asks the Provider when the cached answer is missing or older than
  * a day, or when `refresh` is set; when the Provider cannot be asked, falls back to the cached answer, then to the
- * built-in one. Throws a ConfigError for a video Model whose Protocol makes no videos.
+ * built-in one. Throws a ConfigError for a video or music Model whose Protocol makes none.
  */
 export async function modelInfo(deps: ModelInfoDeps, resolved: ResolvedModel, options: { refresh?: boolean } = {}): Promise<ModelInfo> {
   const { model } = resolved;
   const adapter = adapterFor(model);
   const modality = model.modality ?? "image";
-  if (modality === "video" && adapter.submitVideo === undefined) {
-    throw new ConfigError(`Model "${model.alias}" is a video Model, but its Protocol "${model.protocol}" makes no videos in litevision.`);
+  if ((modality === "video" && adapter.submitVideo === undefined) || (modality === "music" && adapter.submitMusic === undefined)) {
+    throw new ConfigError(`Model "${model.alias}" is ${aModel[modality]}, but its Protocol "${model.protocol}" makes no ${makes[modality]} in litevision.`);
   }
   const guide = adapter.parameterGuide?.(model.modelId, modality);
   const builtIn: ModelInfo = {

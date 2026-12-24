@@ -135,3 +135,71 @@ const entries = [
 ];
 
 export const geminiGuide = (modelId: string): ParameterGuide | undefined => guideFor(entries, modelId);
+
+/** Written from Google's music generation guide, model pages and pricing, checked 2026-12-23. */
+const musicChecked = "2026-12-23";
+
+const musicSources = [
+  "https://ai.google.dev/gemini-api/docs/music-generation",
+  "https://ai.google.dev/gemini-api/docs/lyria-prompt-guide",
+  "https://ai.google.dev/gemini-api/docs/pricing",
+];
+
+const musicNotes = [
+  "Tempo, key, mood, structure, language, custom lyrics and \"instrumental only\" have no fields: write them in the prompt, lyrics under [Verse], [Chorus] and [Bridge] tags.",
+  "A prompt that imitates an artist or an existing song, or quotes existing lyrics, may be blocked; describe the style instead. A blocked request is not billed.",
+];
+
+const lyria4: ParameterGuide = {
+  family: "Lyria 4 (lyria-4)",
+  parameters: [
+    { name: "response_format.mime_type", values: "audio/mp3, audio/wav (48 kHz stereo).", default: "MP3 at 192 kbit/s", price: "no effect." },
+    {
+      name: "previous_interaction_id",
+      values:
+        "the provider_result_id of an earlier lyria-4 Job: the prompt then says what to change in that song, such as a time span, a named section, the lyrics or one instrument, or how to extend it.",
+      default: "none: a new song",
+      price: "each edit costs as much as a new song.",
+    },
+  ],
+  sources: [...musicSources, "https://ai.google.dev/gemini-api/docs/models/lyria-4"],
+  checked: musicChecked,
+  notes: [
+    "$0.10 per request. Songs run from about 45 seconds to 5 minutes; say the length in the prompt, e.g. \"a 90-second song\".",
+    ...musicNotes,
+    "References: one instrumental MP3 or WAV, 3 seconds to about 5 minutes, with no voice in it; no images. The prompt says whether to take only its style or to build on it.",
+    "Takes no system_instruction or thinking options.",
+  ],
+  shapeFields: [],
+};
+
+const lyria3 = (family: string, model: string, mimeTypes: string, notes: string[]): ParameterGuide => ({
+  family,
+  parameters: [{ name: "response_format.mime_type", values: mimeTypes, default: "MP3", price: "no effect." }],
+  sources: [...musicSources, `https://ai.google.dev/gemini-api/docs/models/${model}`],
+  checked: musicChecked,
+  notes: [...notes, ...musicNotes, "References: up to 10 images, which the music follows; no sounds. It cannot edit an earlier song."],
+  shapeFields: [],
+});
+
+const musicEntries = [
+  { matches: /^lyria-4/, guide: lyria4 },
+  {
+    matches: /^lyria-3\.5/,
+    guide: lyria3("Lyria 3.5 (lyria-3.5)", "lyria-3.5", "audio/mp3, audio/wav (44.1 kHz stereo).", [
+      "$0.08 per song. Songs run up to about 3 minutes; say the length in the prompt.",
+    ]),
+  },
+  {
+    matches: /^lyria-3-clip/,
+    guide: lyria3("Lyria 3 Clip (lyria-3-clip-preview)", "lyria-3-clip-preview", "audio/mp3 (44.1 kHz stereo).", ["$0.04 per clip, always 30 seconds."]),
+  },
+  {
+    matches: /^lyria-3-pro/,
+    guide: lyria3("Lyria 3 Pro (lyria-3-pro-preview)", "lyria-3-pro-preview", "audio/mp3 (44.1 kHz stereo).", [
+      "$0.08 per song. Google recommends lyria-4 or lyria-3.5 instead.",
+    ]),
+  },
+];
+
+export const geminiMusicGuide = (modelId: string): ParameterGuide | undefined => guideFor(musicEntries, modelId);

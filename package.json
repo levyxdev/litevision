@@ -1,7 +1,7 @@
 {
   "name": "litevision",
   "version": "0.14.0",
-  "description": "Let an AI agent generate images and videos through models you already pay for.",
+  "description": "Let an AI agent generate images, videos and music through models you already pay for.",
   "keywords": [
     "mcp",
     "mcp-server",
@@ -14,7 +14,8 @@
     "apimart",
     "apimodels",
     "together-ai",
-    "video-generation"
+    "video-generation",
+    "music-generation"
   ],
   "homepage": "https://github.com/levyxdev/litevision#readme",
   "repository": {
