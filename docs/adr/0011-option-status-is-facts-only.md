@@ -1,6 +1,6 @@
 # An Option Status comes from facts alone, and a Rating never changes it
 
-ADR 0006 let a bad Rating make a Job's options suspect, because a Rating was the only signal for options litevision cannot check. In use this mixed two questions: whether a Model honours a value, and whether the User liked the result. One User rated an ID photo bad because "the hair looks unnatural", and the only width and height Together accepts for 3:4 on that Model became suspect, steering the next Agent towards sizes the Provider rejects. A Rating also cannot be undone by later unrated Jobs, and Users rarely say "good".
+ADR 0006 let a bad Rating make a Job's options suspect, because a Rating was the only signal for options litevision cannot check. In use this mixed two questions: whether a Model honours a value, and whether the User liked the result. One User rated an ID photo bad because "the hair looks unnatural", and the only width and height the Provider accepts for 3:4 on that Model became suspect, steering the next Agent towards sizes the Provider rejects. A Rating also cannot be undone by later unrated Jobs, and Users rarely say "good".
 
 litevision therefore keeps an Option Status per value per Model from facts alone:
 
