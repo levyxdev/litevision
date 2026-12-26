@@ -6,7 +6,7 @@ import { generationTool, makes, modalities, type Modality } from "./protocols/pr
 
 export const providerSchema = z.object({
   id: z.string().min(1),
-  /** Absent for the local Provider: litevision starts the Runtime and knows its address (ADR 0014). */
+  /** Absent for the local Provider, whose Runtime litevision starts (ADR 0014), and for the User's Codex, which it runs (ADR 0021). */
   baseUrl: z.string().url().optional(),
 });
 

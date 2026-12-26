@@ -170,9 +170,9 @@ class JobControl {
   }
 }
 
-/** What a cancelled Job's record and error say. */
-function cancelledMessage(onRuntime: boolean, providerId: string): string {
-  return onRuntime
+/** What a cancelled Job's record and error say; `stopped` when nothing goes on making it. */
+function cancelledMessage(stopped: boolean, providerId: string): string {
+  return stopped
     ? "The Job was cancelled."
     : `The Job was cancelled: litevision stopped waiting for it, but ${providerLabel(providerId)} may still finish it and bill for it.`;
 }
@@ -335,12 +335,12 @@ export class JobRunner {
 
   /**
    * Where a new Job goes, checked before it starts: a cloud Provider's base URL; for a Job on the Runtime, which has
-   * its address only once the Job's turn comes, the installed Runtime.
+   * its address only once the Job's turn comes, the installed Runtime; nowhere for a Protocol that needs no base URL.
    */
   private async targetOf(spec: SpecBase): Promise<ModelTarget> {
     const { provider, model, credential, adapter } = spec;
     if (adapter.onRuntime) await this.deps.runtime.requireInstalled();
-    else if (provider.baseUrl === undefined) throw needsSettings(`Provider "${provider.id}" has no base URL.`);
+    else if (provider.baseUrl === undefined && adapter.needsBaseUrl !== false) throw needsSettings(`Provider "${provider.id}" has no base URL.`);
     return { providerId: provider.id, baseUrl: provider.baseUrl ?? "", modelId: model.modelId, credential };
   }
 
@@ -591,7 +591,7 @@ export class JobRunner {
       // Recorded with the files, so a later Job that uses one, or a copy of it, as a reference finds this Job.
       const hashes = fetched.downloaded.map((file) => contentHash(file.bytes));
       const observed = fetched.facts;
-      const mismatch = mismatchOf(checkResult(base.parameters, observed));
+      const mismatch = [mismatchOf(checkResult(base.parameters, observed)), result.mismatch].filter((reason) => reason !== undefined).join("; ") || undefined;
       const shortfall =
         files.length >= n
           ? undefined
@@ -628,7 +628,8 @@ export class JobRunner {
       if (error instanceof JobDeleted) throw error;
       if (error instanceof JobAbandoned || this.closed) throw new JobAbandoned();
       if (error instanceof JobCancelled || (error instanceof ProviderError && error.kind === "cancelled")) {
-        const message = cancelledMessage(control.onRuntime, base.provider);
+        // A program litevision ran for the Job, such as Codex, stopped with it.
+        const message = cancelledMessage(control.onRuntime || adapter.needsBaseUrl === false, base.provider);
         await this.append(base, "failed", { error: { kind: "cancelled", message } });
         throw new JobFailedError(base.id, "cancelled", message);
       }

@@ -117,6 +117,8 @@ export interface JobImages {
   images: GeneratedImage[];
   /** Why fewer images than requested came back, in plain language naming the Provider; omitted when none are missing. */
   shortfall?: string;
+  /** How what the Provider made departs from the request, where the Provider itself shows it; omitted when it does not. */
+  mismatch?: string;
   /** What the Provider says the Job cost, in its own unit; omitted when it does not say. */
   cost?: number;
 }
@@ -203,10 +205,12 @@ export interface ProviderModelInfo {
 /** The code that speaks one Protocol (ADR 0002). */
 export interface ProtocolAdapter {
   /**
-   * False for a Protocol that reaches a Runtime on the User's own machine, which has no account: its Providers need no
-   * Credential, and the adapter gets an empty one. True when omitted.
+   * False for a Protocol that reaches a program on the User's own machine, which has no account (the Runtime) or is
+   * signed in itself (Codex): its Providers need no Credential, and the adapter gets an empty one. True when omitted.
    */
   needsCredential?: boolean;
+  /** False for a Protocol whose Provider has no base URL, as litevision runs it itself (Codex, ADR 0021). True when omitted. */
+  needsBaseUrl?: boolean;
   /**
    * The header a Provider reads the Credential from, where it is not `Authorization: Bearer`: what an Agent platform
    * that adds the Credential to requests needs to know (ADR 0018).

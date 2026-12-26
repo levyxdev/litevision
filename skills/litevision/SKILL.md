@@ -33,6 +33,8 @@ You cannot hear a track. Report its lyrics, format and length, and leave how it 
 
 Each Model names them its own way: `{ "size": "2048x1152" }` for GPT Image, `{ "response_format": { "aspect_ratio": "16:9", "image_size": "2K" } }` for Gemini, `{ "resolution": "1080P", "ratio": "9:16", "seconds": "10" }` for Wan 2.7. Leave them out and the Provider's defaults apply. Weigh the Parameter Guide's prices: on some Models a larger size costs no more.
 
+A Model on `codex`, the User's ChatGPT plan, has no field for any of these: write the aspect ratio in the prompt ("landscape 16:9"). When the User needs 2K, 4K or exact pixels, choose another Model.
+
 An edit keeps the first Reference's aspect ratio unless the User asks for another shape. GPT Image (`size` left out or `auto`) and Gemini keep it on their own; other Models may fall back to a fixed size. For those, read the Reference's pixel size (`file image.jpg`) and send the Model's allowed size closest to its ratio, from the Parameter Guide.
 
 ## Ask for one image

@@ -75,7 +75,7 @@ async function prepare<T>(
   const adapter = adapterForProtocol(protocol);
   const providerCall = adapter === undefined ? undefined : pick(adapter);
   if (providerCall === undefined) return "unsupported";
-  const credential = await savedCredential(dirs, providerId);
+  const credential = adapter?.needsCredential === false ? "" : await savedCredential(dirs, providerId);
   if (credential === undefined) {
     return { kind: "failure", message: `Provider "${providerId}" has no Credential saved. Save one, then try again.` };
   }
@@ -83,7 +83,7 @@ async function prepare<T>(
   return {
     kind: "ready",
     run: (http) => providerCall.call(adapter, target, http),
-    redact: (message) => message.split(credential).join("[redacted]"),
+    redact: (message) => (credential === "" ? message : message.split(credential).join("[redacted]")),
   };
 }
 

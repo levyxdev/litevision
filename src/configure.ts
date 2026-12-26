@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { codexProviderId } from "./codex/provider.ts";
 import { ConfigError } from "./config.ts";
 import type { Dirs } from "./dirs.ts";
 import { modalities, type Modality } from "./protocols/protocol.ts";
@@ -13,13 +14,14 @@ import { addProvider, addProviderInput, listProviders, SettingsError, updateProv
 
 export interface ProviderSetting {
   id: string;
-  baseUrl: string;
+  /** Left out for the User's Codex, which has none (ADR 0021). */
+  baseUrl?: string;
 }
 
 /** Adds a Provider, or changes the base URL of the one with that id. */
 export async function setProvider(dirs: Dirs, input: ProviderSetting): Promise<ProviderView> {
   return asConfigErrors(async () => {
-    const { id, baseUrl } = validated(addProviderInput.omit({ credential: true }), input);
+    const { id, baseUrl } = validated(addProviderInput, input);
     const exists = (await listProviders(dirs)).some((provider) => provider.id === id);
     return exists ? updateProvider(dirs, id, { baseUrl }) : addProvider(dirs, { id, baseUrl });
   });
@@ -110,8 +112,8 @@ export function parseConfigure(subject: "provider" | "model", [action, name, ...
   }
   if (subject === "provider") {
     const baseUrl = values["--base-url"];
-    if (baseUrl === undefined) return "Give the Provider's --base-url.";
-    return { kind: "provider", setting: { id: name, baseUrl } };
+    if (baseUrl === undefined && name !== codexProviderId) return "Give the Provider's --base-url.";
+    return { kind: "provider", setting: { id: name, ...(baseUrl === undefined ? {} : { baseUrl }) } };
   }
   const setting: ModelSetting = { alias: name, ...(makeDefault ? { default: true } : {}) };
   for (const [flag, flagValue] of Object.entries(values)) {
@@ -141,7 +143,7 @@ export async function runConfigure(command: ConfigureCommand, deps: { dirs: Dirs
   try {
     if (command.kind === "provider") {
       const provider = await setProvider(deps.dirs, command.setting);
-      deps.print(`Provider "${provider.id}" is set, at ${provider.baseUrl}.`);
+      deps.print(`Provider "${provider.id}" is set${provider.baseUrl === "" ? "" : `, at ${provider.baseUrl}`}.`);
     } else {
       const model = await setModel(deps.dirs, command.setting, deps.now());
       deps.print(`Model "${model.alias}" is set${model.default ? `, the default ${model.modality} Model` : ""}.`);

@@ -27,7 +27,7 @@ Commands:
   local remove <model>        Delete a local Model's weights and remove it from the configuration
     --yes                     Without asking
   provider set <id>           Add a Provider, or change its base URL; enter its Credential in the settings page
-    --base-url <url>
+    --base-url <url>          Needed for every Provider but codex, the User's ChatGPT plan through Codex
   model set <alias>           Add a Model, or change the fields given
     --provider <id>           Needed for a new Model, as are --model-id and --protocol
     --model-id <id>

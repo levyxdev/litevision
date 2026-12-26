@@ -71,7 +71,7 @@ describe("the tool descriptions", () => {
     const description = tool("set_provider").description!;
     for (const preset of providerPresets) {
       const line = description.split("\n").find((candidate) => candidate.includes(`\`${preset.id}\``));
-      expect(line, preset.id).toContain(preset.baseUrl);
+      expect(line, preset.id).toContain(preset.baseUrl ?? "no `base_url`");
       expect(line, preset.id).toContain(`\`${preset.protocol}\``);
     }
     expect(description).toContain("`openai-images`");

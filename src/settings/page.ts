@@ -1,5 +1,6 @@
 import { modelNotesMaxLength } from "../config.ts";
 import { ratingReasonMaxLength } from "../history.ts";
+import { codexModelId, codexProtocol } from "../codex/provider.ts";
 import { localProtocol } from "../local/provider.ts";
 import { suggestedAlias } from "./suggested-alias.ts";
 
@@ -198,6 +199,7 @@ export function renderPage(nonce: string): string {
       <div class="fields">
         <div class="field"><label for="add-preset">Preset</label><select id="add-preset"></select></div>
         <div class="field"><label for="add-id">Name</label><input id="add-id" required spellcheck="false" placeholder="openai"></div>
+        <p id="add-about" class="wide muted" hidden></p>
         <div class="field wide"><label for="add-base-url">Base URL</label><input id="add-base-url" required spellcheck="false" placeholder="https://relay.example/v1"></div>
         <div class="field wide"><label for="add-credential">API key</label><input id="add-credential" class="secret" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore spellcheck="false" placeholder="Paste your API key"></div>
       </div>
@@ -264,6 +266,8 @@ const token = new URLSearchParams(location.search).get("token") || "";
 let presets = [];
 let protocols = [];
 let providerIds = [];
+// Of those, the one that is the User's Codex.
+let codexIds = [];
 const notesMax = ${modelNotesMaxLength};
 const reasonMax = ${ratingReasonMaxLength};
 const suggestedAlias = ${suggestedAlias.toString()};
@@ -338,39 +342,56 @@ async function act(button, action, success) {
   }
 }
 
+/** What the User's Codex is, on its card and in the Add form. */
+const codexAbout = "Makes images on your ChatGPT plan, through the Codex installed and signed in on this computer, with no base URL or API key. Each image counts toward your plan's Codex limits.";
+
 function protocolFor(provider) {
-  const preset = presets.find((p) => p.baseUrl === provider.baseUrl) || presets.find((p) => p.id === provider.id);
+  if (provider.codex) return "${codexProtocol}";
+  const preset = presets.find((p) => p.baseUrl === provider.baseUrl) || presets.find((p) => p.baseUrl && p.id === provider.id);
   return preset ? preset.protocol : "openai-images";
 }
 
 function protocolSelect(selected) {
   const select = el("select", { title: "Protocol to test with" });
-  const protocols = [...new Set(presets.map((p) => p.protocol))];
+  const protocols = [...new Set(presets.filter((p) => p.baseUrl).map((p) => p.protocol))];
   for (const protocol of protocols) select.append(el("option", { value: protocol, textContent: protocol, selected: protocol === selected }));
   return select;
 }
 
-/** The local Provider: litevision runs its Runtime on this computer, so there is no base URL or API key to set. */
-function localProviderCard(provider) {
+/** A Provider litevision runs on this computer, the local Runtime or the User's Codex, with no base URL or API key to set. */
+function onThisComputerCard(provider, about, ...buttons) {
   const result = el("div", { className: "result" });
   const test = el("button", { type: "button", textContent: "Test connection" });
   test.onclick = () => act(test, async () => {
     result.textContent = "Checking…";
     result.className = "result";
-    const outcome = await api("POST", "/api/providers/" + encodeURIComponent(provider.id) + "/test-connection", {});
+    const outcome = await api("POST", "/api/providers/" + encodeURIComponent(provider.id) + "/test-connection", { protocol: protocolFor(provider) });
     result.textContent = outcome.message;
     result.className = "result " + outcome.result;
   });
   return el("div", { className: "card" },
     el("div", { className: "card-head" }, el("h3", { textContent: provider.id }), el("span", { className: "chip", textContent: "On this computer" })),
-    el("p", { className: "muted", textContent: "Runs local Models on this computer, with no base URL or API key. Add or remove them with npx -y litevision local install <model> and local remove <model>." }),
-    el("div", { className: "actions" }, test),
+    el("p", { className: "muted", textContent: about }),
+    el("div", { className: "actions" }, test, ...buttons),
     result,
   );
 }
 
 function providerCard(provider) {
-  if (provider.local) return localProviderCard(provider);
+  if (provider.local) {
+    return onThisComputerCard(provider, "Runs local Models on this computer, with no base URL or API key. Add or remove them with npx -y litevision local install <model> and local remove <model>.");
+  }
+  const remove = el("button", { type: "button", className: "danger", textContent: "Remove Provider" });
+  remove.onclick = () => {
+    if (!confirm("Remove the Provider " + provider.id + (provider.codex ? "?" : " and its saved API key?"))) return;
+    act(remove, async () => {
+      await api("DELETE", "/api/providers/" + encodeURIComponent(provider.id));
+      await loadProviders();
+    }, "Provider removed.");
+  };
+  if (provider.codex) {
+    return onThisComputerCard(provider, codexAbout, el("span", { className: "spacer" }), remove);
+  }
   const baseUrl = el("input", { value: provider.baseUrl, spellcheck: false });
   const credential = secretInput(provider.credential ? "New API key to replace the saved one" : "Paste your API key");
   const protocol = protocolSelect(protocolFor(provider));
@@ -407,15 +428,6 @@ function providerCard(provider) {
     result.className = "result " + outcome.result;
   });
 
-  const remove = el("button", { type: "button", className: "danger", textContent: "Remove Provider" });
-  remove.onclick = () => {
-    if (!confirm("Remove the Provider " + provider.id + " and its saved API key?")) return;
-    act(remove, async () => {
-      await api("DELETE", "/api/providers/" + encodeURIComponent(provider.id));
-      await loadProviders();
-    }, "Provider removed.");
-  };
-
   const keyChip = provider.credential
     ? el("span", { className: "chip ok key", textContent: "Key ••••" + provider.credential.last4 })
     : el("span", { className: "chip", textContent: "No API key" });
@@ -439,6 +451,7 @@ async function loadProviders() {
     : providers.map(providerCard)));
   // Local Models are added only by local install, so the Model forms never offer the local Provider.
   providerIds = providers.filter((p) => !p.local).map((p) => p.id);
+  codexIds = providers.filter((p) => p.codex).map((p) => p.id);
   const select = document.getElementById("model-provider");
   const chosen = select.value;
   select.replaceChildren(...options(providerIds, chosen));
@@ -660,8 +673,13 @@ function setUpAddModelForm() {
 
   // Suggest the Protocol a preset Provider's Models usually speak; the User can still change it.
   provider.onchange = () => {
-    const suggested = presets.find((p) => p.id === provider.value);
+    const isCodex = codexIds.includes(provider.value);
+    const suggested = presets.find((p) => p.id === provider.value && !p.baseUrl === isCodex);
     if (suggested && protocols.includes(suggested.protocol)) protocol.value = suggested.protocol;
+    else if (protocol.value === "${codexProtocol}") protocol.value = protocols[0];
+    // Codex has one model id, so there is nothing to choose.
+    if (isCodex) modelId.value = "${codexModelId}";
+    else if (modelId.value === "${codexModelId}") modelId.value = "";
     forgetModelIds();
     fetchResult.textContent = "";
     refreshAliasSuggestion();
@@ -716,12 +734,20 @@ function setUpAddForm() {
   const id = document.getElementById("add-id");
   const baseUrl = document.getElementById("add-base-url");
   const credential = document.getElementById("add-credential");
+  const about = document.getElementById("add-about");
   for (const p of presets) preset.append(el("option", { value: p.id, textContent: p.label }));
   preset.append(el("option", { value: "", textContent: "Custom base URL" }));
   const applyPreset = () => {
     const chosen = presets.find((p) => p.id === preset.value);
     id.value = chosen ? chosen.id : "";
-    baseUrl.value = chosen ? chosen.baseUrl : "";
+    baseUrl.value = (chosen && chosen.baseUrl) || "";
+    // The User's Codex has a fixed name, and neither a base URL nor an API key.
+    const isCodex = !!chosen && !chosen.baseUrl;
+    id.readOnly = isCodex;
+    baseUrl.disabled = credential.disabled = isCodex;
+    baseUrl.closest(".field").hidden = credential.closest(".field").hidden = isCodex;
+    about.hidden = !isCodex;
+    about.textContent = isCodex ? codexAbout : "";
   };
   preset.onchange = applyPreset;
   applyPreset();
@@ -729,8 +755,9 @@ function setUpAddForm() {
   const form = document.getElementById("add-provider");
   form.onsubmit = (event) => {
     event.preventDefault();
-    const body = { id: id.value, baseUrl: baseUrl.value };
-    if (credential.value.trim() !== "") body.credential = credential.value;
+    const body = { id: id.value };
+    if (!baseUrl.disabled) body.baseUrl = baseUrl.value;
+    if (!credential.disabled && credential.value.trim() !== "") body.credential = credential.value;
     act(form.querySelector("button"), async () => {
       await api("POST", "/api/providers", body);
       credential.value = "";

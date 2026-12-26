@@ -54,10 +54,42 @@ The page listens on `127.0.0.1` only, behind a one-time token, and shuts down af
    | `venice` | Venice |
    | `apimart` | APIMart, images and music (`flowmusic`, `ai-music`) |
    | `apimodels` | APIMODELS (apimodels.app), images and videos. Image Models make one image per request, so litevision sends several a few seconds apart: APIMODELS answers an identical request within 5 seconds with the one it already has. Video Models that work from a video or a sound (lip-sync, upscaling) are not supported. |
+   | `codex` | Your ChatGPT plan, through the Codex installed on your computer (see below), images only, with no API key or base URL. The model id is `image_gen`. |
    | `sdcpp` | Local Models, which only `litevision local install` adds (see below), with no API key or base URL. The model id is a recipe in the Runtime's model folder that names the weight files. |
 
 3. **Pick a default image Model** (and a default video and music Model) and, optionally, write Model Notes ("photoreal, cheap, bad at Chinese text") so the Agent knows when to choose each one.
 4. **Optionally, set Standing Options** on a Model: a JSON object of the Provider's own request fields, such as `{ "quality": "high" }`, that every Job on it sends, or let the Agent set them once you agree. The Agent's `provider_options` override them for one Job.
+
+### Your ChatGPT plan, through Codex
+
+With a paid ChatGPT plan you can make images without an API key: litevision asks the [Codex](https://learn.chatgpt.com/docs/image-generation) on your computer to make them with its built-in image tool.
+
+1. Install Codex, or update it, and sign in with your ChatGPT account:
+
+   ```bash
+   npm install -g @openai/codex@latest
+   ```
+
+   ```bash
+   codex login
+   ```
+
+2. On the settings page, add the Provider **ChatGPT plan (through Codex)**, then a Model on it. Or in a terminal:
+
+   ```bash
+   npx -y litevision provider set codex
+   ```
+
+   ```bash
+   npx -y litevision model set chatgpt-image --provider codex --model-id image_gen --protocol codex
+   ```
+
+What to expect:
+
+- Nothing is billed per image, but each one counts toward your plan's Codex limits, which your own work in Codex shares. "Test connection" shows how much is used.
+- The aspect ratio goes in the prompt ("landscape 16:9"). Images come out at about 1.5 megapixels; there is no field for the size or the quality. `transparent_background` is the one option.
+- litevision never reads your ChatGPT login: Codex signs its own requests in. It runs Codex without a shell, plugins or your MCP servers, and removes the copy of each image Codex keeps.
+- litevision runs the first `codex` on the `PATH`, else the one in the ChatGPT desktop app on a Mac. Set `LITEVISION_CODEX` to the path of another.
 
 ### Local Models
 
@@ -114,7 +146,7 @@ The Job history, Ratings and Option Statuses of a web session end with it.
 | `update_model_notes` | Replaces a Model's Notes, only with text you agreed to. You can undo it in the settings page. |
 | `update_standing_options` | Replaces a Model's Standing Options, only with ones you agreed to. You can undo it in the settings page. |
 | `delete_jobs` | Deletes Jobs for good, when you ask: their records, Ratings, Picks and saved files, by Job, by Comparison or all at once. Your References are never deleted, a file you changed since is left, and a Job still running is left alone until it ends or is cancelled; one whose session ended before it finished can be deleted. What litevision learnt about each Model's options is kept. You can also delete in the settings page's Job history. |
-| `set_provider` | Adds a Provider, or changes its base URL. It never takes a Credential. Its description names the Providers litevision knows, with their base URLs and Protocols. |
+| `set_provider` | Adds a Provider, or changes its base URL (`codex` has none). It never takes a Credential. Its description names the Providers litevision knows, with their base URLs and Protocols. |
 | `set_model` | Adds a Model, or changes the fields given, and can make it the default Model of its Modality. In Claude Code on the web, it also says what Claude Code's credential form needs for the Provider's key. |
 | `open_settings` | Opens the settings page, on its Providers, Models or Job history tab when the Agent names one. In Claude Code on the web, it opens nothing and points the Agent at `set_provider`, `set_model` and Claude Code's credential form. |
 

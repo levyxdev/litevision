@@ -23,8 +23,8 @@ const setupScriptEnd = "# end of litevision configuration";
 export function setupScript(config: Config): string {
   const lines = [setupScriptStart, litevisionFunction];
   for (const provider of config.providers) {
-    if (provider.id === localProviderId || provider.baseUrl === undefined) continue;
-    lines.push(...command(["provider", "set", userValue(provider.id), "--base-url", userValue(provider.baseUrl)]));
+    if (provider.id === localProviderId) continue;
+    lines.push(...command(["provider", "set", userValue(provider.id), ...(provider.baseUrl === undefined ? [] : ["--base-url", userValue(provider.baseUrl)])]));
   }
   for (const model of config.models) {
     if (isLocalModel(model)) continue;

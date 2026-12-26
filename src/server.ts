@@ -562,7 +562,7 @@ function uncheckedOutput(requested: Requested, modality: Modality) {
 const mismatchSchema = z
   .string()
   .optional()
-  .describe("Present when the result's shape, pixel size, length or file format differs from the request: how.");
+  .describe("Present when the result's shape, pixel size, length or file format differs from the request, or the Provider changed the prompt: how.");
 
 const optionsSentSchema = z
   .object({
@@ -966,14 +966,14 @@ const standingOptionsOutput = {
 const setProviderDescription = [
   "Add a Provider, or change the base URL of the one with that id. Running it again with the same values changes nothing. It never takes a Credential.",
   "The Providers litevision knows, by id, base URL and the Protocol their Models speak:",
-  ...providerPresets.map((preset) => `- \`${preset.id}\` (${preset.label}): ${preset.baseUrl}, \`${preset.protocol}\``),
+  ...providerPresets.map((preset) => `- \`${preset.id}\` (${preset.label}): ${preset.baseUrl ?? "no `base_url`, as litevision runs the Codex installed and signed in on this computer"}, \`${preset.protocol}\``),
   "Any other OpenAI-compatible image API, such as a relay, takes its own base URL, and its Models speak `openai-images`.",
 ].join("\n");
 
 /** What `set_provider` returns. */
 const providerOutput = {
     provider: z.string(),
-    base_url: z.string(),
+    base_url: z.string().optional().describe("Absent for `codex`, which has none."),
     setup_script: setupScriptField,
   };
 
@@ -1353,7 +1353,7 @@ export function createServer(deps: ServerDeps): McpServer {
     "cancel_job",
     {
       description:
-        "Cancel a running Job the User no longer wants, such as a long local one. On a local Model the Runtime stops it at its next step and keeps the Model loaded; a Job still waiting for its turn never starts. On a cloud Model litevision only stops waiting: the Provider may still finish the Job and bill for it. While it is `cancelling`, `get_job` shows it end.",
+        "Cancel a running Job the User no longer wants, such as a long local one. On a local Model the Runtime stops it at its next step and keeps the Model loaded; a Job still waiting for its turn never starts. On a cloud Model litevision only stops waiting: the Provider may still finish the Job and bill for it; on `codex` the Job stops. While it is `cancelling`, `get_job` shows it end.",
       inputSchema: {
         job_id: z.string().min(1).describe("The `job_id` that `generate_image`, `generate_video`, `generate_music` or `generate_comparison` returned."),
       },
@@ -1581,14 +1581,14 @@ export function createServer(deps: ServerDeps): McpServer {
       description: setProviderDescription,
       inputSchema: {
         id: z.string().min(1).describe("The Provider's id, e.g. `openai`: 1–64 letters, digits, '.', '_' or '-'."),
-        base_url: z.string().min(1).describe("Its API's base URL, e.g. `https://api.openai.com/v1`."),
+        base_url: z.string().min(1).optional().describe("Its API's base URL, e.g. `https://api.openai.com/v1`. Every Provider but `codex` needs one."),
       },
       outputSchema: providerOutput,
     },
     async ({ id, base_url }) => {
       try {
         const provider = await setProvider(deps.dirs, { id, baseUrl: base_url });
-        return toolResult(providerOutput, { provider: provider.id, base_url: provider.baseUrl, setup_script: await setupScriptOnPlatform() });
+        return toolResult(providerOutput, { provider: provider.id, base_url: provider.baseUrl === "" ? undefined : provider.baseUrl, setup_script: await setupScriptOnPlatform() });
       } catch (error) {
         if (error instanceof ConfigError) return toolError(error.message);
         throw error;

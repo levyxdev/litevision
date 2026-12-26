@@ -3,6 +3,7 @@ import type { Dirs } from "../dirs.ts";
 import { credentialPlaceholder, type Platform } from "../platform.ts";
 import { apimart } from "./apimart.ts";
 import { apimodels } from "./apimodels.ts";
+import { codex } from "./codex.ts";
 import { gemini } from "./gemini.ts";
 import { openaiImages } from "./openai-images.ts";
 import type { ProtocolAdapter } from "./protocol.ts";
@@ -15,6 +16,7 @@ const adapters: Record<string, ProtocolAdapter> = {
   apimart,
   apimodels,
   venice,
+  codex,
   sdcpp,
 };
 

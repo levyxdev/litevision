@@ -26,15 +26,18 @@ async function zip(files: Record<string, string>): Promise<Buffer> {
 /** Runs the fake Runtime, logging next to itself. */
 const fakeRuntimeLauncher = `#!/bin/sh\nFAKE_RUNTIME_DIR="$(dirname "$0")" exec '${process.execPath}' '${join(import.meta.dir, "fake-runtime.ts")}' "$@"\n`;
 
+/** Installs the fake Runtime at `binary`. */
+export const linkFakeRuntime = (binary: string): Promise<void> => linkLauncher(binary, fakeRuntimeLauncher);
+
 /**
- * Installs the fake Runtime at `binary` as a hard link to one launcher written once per machine: macOS checks each new
+ * Installs a script at `binary` as a hard link to one launcher written once per machine: macOS checks each new
  * executable on its first run, which costs about 0.4 s, and a link to a file it has checked runs at once.
  */
-export async function linkFakeRuntime(binary: string): Promise<void> {
-  const launcher = join(tmpdir(), `litevision-fake-runtime-${sha256(new TextEncoder().encode(fakeRuntimeLauncher)).slice(0, 12)}`);
-  if ((await readFile(launcher, "utf8").catch(() => undefined)) !== fakeRuntimeLauncher) {
+export async function linkLauncher(binary: string, script: string): Promise<void> {
+  const launcher = join(tmpdir(), `litevision-fake-${sha256(new TextEncoder().encode(script)).slice(0, 12)}`);
+  if ((await readFile(launcher, "utf8").catch(() => undefined)) !== script) {
     const draft = `${launcher}.${process.pid}`;
-    await writeFile(draft, fakeRuntimeLauncher, { mode: 0o755 });
+    await writeFile(draft, script, { mode: 0o755 });
     await rename(draft, launcher);
   }
   await link(launcher, binary);

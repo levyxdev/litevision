@@ -166,15 +166,16 @@ describe("Providers", () => {
     expect((await h.send("GET", "/api/providers/openai")).json()).toEqual({ provider: { ...openai, credential: { last4: "0000" } } });
   });
 
-  test("lists presets for OpenAI, Gemini, Venice, APIMart and APIMODELS with their base URLs", async () => {
+  test("lists presets for OpenAI, Gemini, Venice, APIMart and APIMODELS with their base URLs, and the ChatGPT plan with none", async () => {
     const h = await start();
     const { presets } = (await h.send("GET", "/api/presets")).json();
-    expect(presets.map((preset: { label: string; baseUrl: string }) => [preset.label, preset.baseUrl])).toEqual([
+    expect(presets.map((preset: { label: string; baseUrl?: string }) => [preset.label, preset.baseUrl])).toEqual([
       ["OpenAI", "https://api.openai.com/v1"],
       ["Gemini", "https://generativelanguage.googleapis.com/v1beta"],
       ["Venice", "https://api.venice.ai/api/v1"],
       ["APIMart", "https://api.apimart.ai/v1"],
       ["APIMODELS", "https://api.apimodels.app/v1"],
+      ["ChatGPT plan (through Codex)", undefined],
     ]);
   });
 

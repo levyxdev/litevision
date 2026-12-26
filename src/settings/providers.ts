@@ -2,6 +2,7 @@ import { z } from "zod";
 import { providerSchema } from "../config.ts";
 import { isPlainObject, readConfigObject, readCredentialsObject, updateConfig, updateCredentials } from "../config-store.ts";
 import type { Dirs } from "../dirs.ts";
+import { codexProtocol, codexProviderId, isCodexProvider } from "../codex/provider.ts";
 import { addedOnlyByInstall, localProviderId } from "../local/provider.ts";
 
 /** A request the settings API refuses. Its message is shown on the page. */
@@ -21,12 +22,15 @@ export interface ProviderView {
   credential: { last4: string } | null;
   /** True for the local Provider, which has neither a base URL nor a Credential. */
   local?: true;
+  /** True for the User's Codex, which has neither either (ADR 0021). */
+  codex?: true;
 }
 
 export interface ProviderPreset {
   id: string;
   label: string;
-  baseUrl: string;
+  /** Absent for the User's Codex, which litevision runs instead of calling (ADR 0021). */
+  baseUrl?: string;
   /** The Protocol its Models usually speak, used by default for "test connection". */
   protocol: string;
 }
@@ -37,6 +41,7 @@ export const providerPresets: ProviderPreset[] = [
   { id: "venice", label: "Venice", baseUrl: "https://api.venice.ai/api/v1", protocol: "venice" },
   { id: "apimart", label: "APIMart", baseUrl: "https://api.apimart.ai/v1", protocol: "apimart" },
   { id: "apimodels", label: "APIMODELS", baseUrl: "https://api.apimodels.app/v1", protocol: "apimodels" },
+  { id: codexProviderId, label: "ChatGPT plan (through Codex)", protocol: codexProtocol },
 ];
 
 /** A short User-chosen name, such as a Provider id or an Alias. `what` names it in the error, e.g. "A Provider id". */
@@ -57,7 +62,10 @@ const baseUrl = z
 
 const credential = z.string().trim().min(1, "The Credential is empty.");
 
-export const addProviderInput = z.object({ id: providerId, baseUrl, credential: credential.optional() });
+export const addProviderInput = z
+  .object({ id: providerId, baseUrl: baseUrl.optional(), credential: credential.optional() })
+  .refine((input) => input.baseUrl !== undefined || input.id === codexProviderId || input.id === localProviderId, "Give the Provider's base URL.")
+  .refine((input) => input.credential === undefined || !isCodexProvider(input), "Codex signs in itself, so it takes no Credential here.");
 export const updateProviderInput = z.object({ baseUrl: baseUrl.optional(), credential: credential.optional() });
 
 const storedProviders = z.array(providerSchema);
@@ -66,7 +74,7 @@ const storedProviders = z.array(providerSchema);
 export async function listProviders(dirs: Dirs): Promise<ProviderView[]> {
   const providers = providersOf(await readConfigObject(dirs));
   const credentials = await readCredentialsObject(dirs);
-  return providers.map((provider) => view(provider.id, provider.baseUrl ?? "", credentials[provider.id]?.apiKey));
+  return providers.map((provider) => view(provider, credentials[provider.id]?.apiKey));
 }
 
 export async function getProvider(dirs: Dirs, id: string): Promise<ProviderView> {
@@ -82,7 +90,7 @@ export async function addProvider(dirs: Dirs, input: z.infer<typeof addProviderI
     if (providers.some((provider) => provider.id === input.id)) {
       throw new SettingsError(409, `A Provider named "${input.id}" already exists.`);
     }
-    config.providers = [...providers, { id: input.id, baseUrl: input.baseUrl }];
+    config.providers = [...providers, { id: input.id, ...(input.baseUrl === undefined ? {} : { baseUrl: input.baseUrl }) }];
   });
   if (input.credential !== undefined) await saveCredential(dirs, input.id, input.credential);
   return getProvider(dirs, input.id);
@@ -93,6 +101,9 @@ export async function updateProvider(dirs: Dirs, id: string, input: z.infer<type
   await updateConfig(dirs, (config) => {
     const provider = providersOf(config).find((candidate) => candidate.id === id);
     if (provider === undefined) throw notFound(id);
+    if (isCodexProvider(provider) && (input.baseUrl !== undefined || input.credential !== undefined)) {
+      throw new SettingsError(400, `"${id}" is the User's own Codex, which has no base URL or Credential. Give a relay another name.`);
+    }
     if (input.baseUrl !== undefined) provider.baseUrl = input.baseUrl;
   });
   if (input.credential !== undefined) await saveCredential(dirs, id, input.credential);
@@ -147,8 +158,15 @@ function providersOf(config: Record<string, unknown>): Array<z.infer<typeof prov
   return config.providers as Array<z.infer<typeof providerSchema> & Record<string, unknown>>;
 }
 
-function view(id: string, baseUrl: string, apiKey: string | undefined): ProviderView {
-  return { id, baseUrl, credential: apiKey === undefined ? null : { last4: apiKey.slice(-4) }, ...(id === localProviderId && { local: true as const }) };
+function view(provider: z.infer<typeof providerSchema>, apiKey: string | undefined): ProviderView {
+  const { id, baseUrl = "" } = provider;
+  return {
+    id,
+    baseUrl,
+    credential: apiKey === undefined ? null : { last4: apiKey.slice(-4) },
+    ...(id === localProviderId && { local: true as const }),
+    ...(isCodexProvider(provider) && { codex: true as const }),
+  };
 }
 
 function notFound(id: string): SettingsError {

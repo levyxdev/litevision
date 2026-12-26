@@ -7,6 +7,7 @@ import { notesTooLong, replaceNotes, undoNotes } from "../model-notes.ts";
 import { supportedProtocols } from "../protocols/index.ts";
 import { replaceStandingOptions, standingOptionsProblem, undoStandingOptions } from "../standing-options.ts";
 import { aModel, modalities, type Modality } from "../protocols/protocol.ts";
+import { codexPairingProblem } from "../codex/provider.ts";
 import { addedOnlyByInstall, isLocalModel } from "../local/provider.ts";
 import { SettingsError, shortName } from "./providers.ts";
 
@@ -94,7 +95,7 @@ export async function addModel(dirs: Dirs, input: z.infer<typeof addModelInput>,
     const models = modelsOf(config);
     requireFreeAlias(models, input.alias);
     if (isLocalModel(input)) throw new SettingsError(400, addedOnlyByInstall);
-    requireProvider(config, input.provider);
+    requireProvider(config, input.provider, input.protocol);
     const stored: StoredModel = {
       alias: input.alias,
       provider: input.provider,
@@ -137,10 +138,8 @@ export async function updateModel(dirs: Dirs, wanted: string, input: z.infer<typ
       if (config[defaultKey[modalityOf(model)]] === model.alias) delete config[defaultKey[modalityOf(model)]];
       model.modality = input.modality;
     }
-    if (input.provider !== undefined) {
-      requireProvider(config, input.provider);
-      model.provider = input.provider;
-    }
+    if (retargeted) requireProvider(config, target.provider, target.protocol);
+    if (input.provider !== undefined) model.provider = input.provider;
     if (input.modelId !== undefined) model.modelId = input.modelId;
     if (input.protocol !== undefined) model.protocol = input.protocol;
     if (input.notes !== undefined) replaceNotes(model, input.notes, "User", at);
@@ -218,11 +217,13 @@ function requireFreeAlias(models: StoredModel[], wanted: string): void {
   }
 }
 
-function requireProvider(config: ConfigObject, id: string): void {
+/** Refuses a Provider that does not exist, or that a Model with this Protocol cannot run on. */
+function requireProvider(config: ConfigObject, id: string, protocol: string): void {
   const providers = Array.isArray(config.providers) ? config.providers : [];
-  if (!providers.some((provider) => isPlainObject(provider) && provider.id === id)) {
-    throw new SettingsError(400, `There is no Provider named "${id}". Add it under Providers first.`);
-  }
+  const provider = providers.filter(isPlainObject).find((candidate) => candidate.id === id);
+  if (provider === undefined) throw new SettingsError(400, `There is no Provider named "${id}". Add it under Providers first.`);
+  const problem = codexPairingProblem(provider, protocol);
+  if (problem !== undefined) throw new SettingsError(400, problem);
 }
 
 /** The stored Model objects themselves, so edits keep any fields litevision does not know. */
