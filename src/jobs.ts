@@ -11,7 +11,7 @@ import { QueuePlace, withdraw } from "./local/queue.ts";
 import type { Runtime } from "./local/runtime.ts";
 import { fileTypeOf, mediaFactsOf, type MediaFacts } from "./media.ts";
 import type { Requested } from "./protocols/parameter-guide.ts";
-import type { NormalisedMusicRequest, NormalisedRequest, NormalisedVideoRequest } from "./protocols/requests.ts";
+import type { NormalisedMusicRequest, NormalisedRequest, NormalisedSoundRequest, NormalisedVideoRequest } from "./protocols/requests.ts";
 import { providerError, providerLabel, providerSaid } from "./protocols/errors.ts";
 import { adapterForProtocol, credentialFor } from "./protocols/index.ts";
 import { refusedKeyReason, type Platform } from "./platform.ts";
@@ -25,6 +25,7 @@ import {
   type JobContext,
   type JobImages,
   type JobMusic,
+  type JobSounds,
   type JobVideo,
   type Modality,
   type ModelTarget,
@@ -90,6 +91,10 @@ export interface VideoJobSpec extends SpecBase {
 
 export interface MusicJobSpec extends SpecBase {
   normalised: NormalisedMusicRequest;
+}
+
+export interface SoundJobSpec extends SpecBase {
+  normalised: NormalisedSoundRequest;
 }
 
 export interface CompletedJob {
@@ -324,6 +329,36 @@ export class JobRunner {
     return this.reply(base, job, wait);
   }
 
+  /** Starts a sound Job and waits for it up to the wait limit, or not at all when `wait` is false, as {@link start}. */
+  async startSound(spec: SoundJobSpec, { wait = true }: StartOptions = {}): Promise<JobState> {
+    const { request } = spec.normalised;
+    const submitSound = spec.adapter.submitSound;
+    if (submitSound === undefined) {
+      throw new ConfigError(`Model "${spec.model.alias}" uses Protocol "${spec.model.protocol}", which litevision cannot make sound effects with.`);
+    }
+    const sourceJobs = await this.sourceJobsOf(request.references);
+    const base = this.baseFor(spec, "sound", request.prompt, sourceJobs, {
+      n: 1,
+      requested: spec.normalised.requested,
+      references: request.references.map((reference) => reference.path),
+      ...(spec.outputDir === undefined ? {} : { outputPath: spec.outputDir }),
+      ...(spec.name === undefined ? {} : { name: spec.name }),
+      providerOptions: request.providerOptions,
+      ...optionParameters(spec),
+    });
+    const target = await this.targetOf(spec);
+    await this.append(base, "running", {}, { first: true });
+    const job = this.track(base, spec.credential, spec.adapter, target, async (target, context, control) => {
+      const submitted = await submitSound.call(spec.adapter, request, target, this.deps.http, context);
+      if (submitted.resumeHandle !== undefined) {
+        await this.append(base, "running", { resume: submitted.resumeHandle });
+        control.submitted(spec.adapter, submitted.resumeHandle, target, this.deps.http);
+      }
+      return soundsAsImages(await submitted.wait());
+    });
+    return this.reply(base, job, wait);
+  }
+
   /**
    * What the call that started a Job returns. A Job not waited for is still registered, so its failure is recorded
    * and handled there, and `get` reports it.
@@ -521,7 +556,7 @@ export class JobRunner {
     const base = baseOf(record);
     const adapter = adapterForProtocol(record.protocol);
     const modality = modalityOf(record);
-    const resume = { image: adapter?.resume, video: adapter?.resumeVideo, music: adapter?.resumeMusic }[modality];
+    const resume = { image: adapter?.resume, video: adapter?.resumeVideo, music: adapter?.resumeMusic, sound: adapter?.resumeSound }[modality];
     if (handle === undefined || adapter === undefined || resume === undefined) {
       await this.append(base, "failed", { error: { kind: "other", message: lostMessage } });
       throw new JobFailedError(record.id, "other", lostMessage);
@@ -539,6 +574,13 @@ export class JobRunner {
       return this.track(base, credential, adapter, target, async (target, context, control) => {
         control.submitted(adapter, handle, target, this.deps.http);
         return musicAsImages(await resumeMusic.call(adapter, handle, target, this.deps.http, context).wait());
+      }, true);
+    }
+    if (modality === "sound") {
+      const resumeSound = adapter.resumeSound!;
+      return this.track(base, credential, adapter, target, async (target, context, control) => {
+        control.submitted(adapter, handle, target, this.deps.http);
+        return soundsAsImages(await resumeSound.call(adapter, handle, target, this.deps.http, context).wait());
       }, true);
     }
     if (modality === "video") {
@@ -585,8 +627,8 @@ export class JobRunner {
       if (fetched.downloaded.length === 0) {
         throw fetched.failures[0] ?? providerError("other", base.provider, reasons[0] ?? "it returned nothing.");
       }
-      // Only an image Job asks for a number of results; a music Job gets as many tracks as its Provider makes.
-      const n = modality === "music" ? result.images.length : base.parameters.n;
+      // Only an image Job asks for a number of results; a music or sound Job gets as many files as its Provider makes.
+      const n = modality === "music" || modality === "sound" ? result.images.length : base.parameters.n;
       const files = await this.save(base, fetched.downloaded, n > 1);
       // Recorded with the files, so a later Job that uses one, or a copy of it, as a reference finds this Job.
       const hashes = fetched.downloaded.map((file) => contentHash(file.bytes));
@@ -768,6 +810,11 @@ function videoAsImages(result: JobVideo): JobImages {
 /** A music Job is saved like an image Job with as many results as it has tracks. */
 function musicAsImages({ tracks, ...rest }: JobMusic): JobResults {
   return { images: tracks, ...rest };
+}
+
+/** A sound Job is saved like an image Job with as many results as it has sounds. */
+function soundsAsImages({ sounds, ...rest }: JobSounds): JobResults {
+  return { images: sounds, ...rest };
 }
 
 function redact(text: string, credential: string): string {

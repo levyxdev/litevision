@@ -1,6 +1,6 @@
 # litevision
 
-litevision lets an AI agent generate images, videos and music through models the user already pays for, configured once with the user's own API keys.
+litevision lets an AI agent generate images, videos, music and sound effects through models the user already pays for, configured once with the user's own API keys.
 
 ## Roles
 
@@ -39,7 +39,7 @@ One generation model reachable through one Provider, using one Protocol. The sam
 _Avoid_: Engine
 
 **Modality**:
-The kind of media a Model generates: image, video or music. Every Model has exactly one.
+The kind of media a Model generates: image, video, music or sound. Sound is what is neither music nor speech: sound effects, foley and ambience. Every Model has exactly one.
 _Avoid_: Type, category, kind, media type
 
 **Alias**:
@@ -57,11 +57,11 @@ One generation request sent to one Model, from submission until its results are 
 _Avoid_: Task (what APIMart and APIMODELS call their own server-side job), request, run
 
 **Result**:
-One image, video or music file a Job saved; a music Result is a _track_. A Job may have several, numbered from 1: as many images as the Agent asked for, or as many tracks as the Provider made.
+One image, video, music or sound file a Job saved; a music Result is a _track_. A Job may have several, numbered from 1: as many images as the Agent asked for, or as many tracks or sounds as the Provider made.
 _Avoid_: Output, generated file, song (a track may be an instrumental or a short clip)
 
 **Reference**:
-A file given to a Job to generate from: a reference image, a video's first or last frame, or for a music Job a sound or an image. It belongs to whoever supplied it, never to the Job.
+A file given to a Job to generate from: a reference image, a video's first or last frame, for a music Job an audio file or an image, or for a sound Job those or the video the sound is for. It belongs to whoever supplied it, never to the Job.
 _Avoid_: Input, input image, sample
 
 **Job history**:

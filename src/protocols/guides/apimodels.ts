@@ -336,5 +336,97 @@ const videoEntries = [
   { matches: /^grok-imagine-video-1\.5-lite$/, guide: grokImagineVideo(true) },
 ];
 
-export const apimodelsGuide = (modelId: string, modality: "image" | "video"): ParameterGuide | undefined =>
-  guideFor(modality === "video" ? videoEntries : imageEntries, modelId);
+/** The sound entries were written from the audio docs pages and one live task on each model, checked 2026-12-28. */
+const soundChecked = "2026-12-28";
+
+const soundVideo = (field: string, limits: string): GuideParameter => ({
+  name: field,
+  values: `${limits}; litevision uploads the video in \`references\` through APIMODELS' /files and fills this with its link.`,
+  default: "none",
+  price: "see the other fields.",
+});
+
+const elevenSfx: ParameterGuide = {
+  family: "ElevenLabs Sound Effects v3 on APIMODELS",
+  parameters: [
+    { name: "duration_seconds", values: "0.5–30.", default: "5 seconds are made and billed", price: "$0.003 per requested second." },
+    { name: "loop", values: "true makes a seamless loop.", default: "false", price: "no effect." },
+    { name: "prompt_influence", values: "0–1; higher follows the prompt more closely.", default: "0.3", price: "no effect." },
+  ],
+  sources: [page("audio"), models],
+  checked: soundChecked,
+  notes: [
+    "The prompt may be at most 450 characters; a longer one is rejected and nothing is charged.",
+    "Several sounds in a row in one prompt work; an exact count such as \"knock four times\" is not always followed.",
+    "The result is an MP3 at 44.1 kHz in stereo; the docs name no format field.",
+    "Takes no references.",
+  ],
+  shapeFields: [],
+  durationField: "duration_seconds",
+};
+
+const klingSoundEffects: ParameterGuide = {
+  family: "Kling Sound Effects on APIMODELS",
+  parameters: [
+    { name: "duration", values: 'required, as text with one decimal: "3.0" to "10.0".', default: "none: a request without it is rejected", price: "no effect: $0.044 per call." },
+  ],
+  sources: [page("kling-audio"), models],
+  checked: soundChecked,
+  notes: ["Takes no references.", "The result is an MP3 at 44.1 kHz in mono."],
+  shapeFields: [],
+  durationField: "duration",
+};
+
+const klingVideoToAudio: ParameterGuide = {
+  family: "Kling Video to Audio on APIMODELS",
+  parameters: [
+    soundVideo("video_url", "one MP4 or MOV of 3–20 seconds, at most 100 MB"),
+    { name: "video_id", values: "the id of a Kling video made in the last 30 days, instead of a video in `references`.", default: "none", price: "no effect." },
+    { name: "bgm_prompt", values: "text: the background music to add under the sound effects.", default: "none", price: "no effect." },
+    { name: "asmr_mode", values: "true brings out detail sounds.", default: "false", price: "no effect." },
+  ],
+  sources: [page("kling-audio"), models],
+  checked: soundChecked,
+  notes: [
+    "litevision sends the prompt as `sound_effect_prompt`, the field this model reads it from.",
+    "Reads one video from `references` and nothing else.",
+    "The sound is as long as the video: an MP3 at 44.1 kHz in stereo. $0.044 per call.",
+  ],
+  shapeFields: [],
+};
+
+const seedVideoToAudio: ParameterGuide = {
+  family: "Seed Audio 1.5 Video to Audio on APIMODELS",
+  parameters: [
+    soundVideo("video_urls", "exactly one MP4 or MOV of 4–360 seconds, 12–60 fps, about 640×640 to 1920×1080"),
+    { name: "audio_urls", values: "up to 6 voice recordings of 2–30 seconds, WAV or MP3, from the audio files in `references`; the prompt names them, e.g. \"voice 1 says\".", default: "none", price: "no effect." },
+    { name: "return_video", values: "true returns the video with the sound in it instead of the sound alone.", default: "false", price: "no effect." },
+    { name: "subtitles", values: "true also makes subtitle files. The docs put their links apart from the result links, where litevision does not read them, so they are not saved; not tried.", default: "false", price: "not documented." },
+    { name: "format", values: "mp3, wav.", default: "mp3", price: "no effect." },
+    { name: "sample_rate", values: "8000, 16000, 24000, 32000, 44100, 48000.", default: "the Provider picks", price: "no effect." },
+    { name: "speech_rate", values: "-50 to 100; 0 is normal.", default: "0", price: "no effect." },
+    { name: "loudness_rate", values: "-50 to 100; 0 is normal.", default: "0", price: "no effect." },
+    { name: "pitch_rate", values: "-12 to 12.", default: "0", price: "no effect." },
+  ],
+  sources: [page("seed-audio"), models],
+  checked: soundChecked,
+  notes: [
+    "Reads one video and voice recordings from `references`, and no image.",
+    "Makes sound effects, ambience and, for lines quoted in the prompt, speech. $0.018 per second of video; the whole video's length is held when the task is made.",
+    "The sound is as long as the video: an MP3 at 44.1 kHz in stereo unless `format` or `sample_rate` say otherwise. Results are deleted after 7 days; litevision downloads them at once.",
+  ],
+  shapeFields: [],
+  formatField: "format",
+};
+
+const soundEntries = [
+  { matches: /^eleven-sfx-v3$/, guide: elevenSfx },
+  { matches: /^kling-sound-effects$/, guide: klingSoundEffects },
+  { matches: /^kling-video-to-audio$/, guide: klingVideoToAudio },
+  { matches: /^seed-audio-1\.5-video-to-audio$/, guide: seedVideoToAudio },
+];
+
+const entries = { image: imageEntries, video: videoEntries, sound: soundEntries };
+
+export const apimodelsGuide = (modelId: string, modality: "image" | "video" | "sound"): ParameterGuide | undefined =>
+  guideFor(entries[modality], modelId);

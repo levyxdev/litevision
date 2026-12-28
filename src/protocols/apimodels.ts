@@ -13,6 +13,7 @@ import {
   type ProviderTarget,
   type ReferenceImage,
   type SubmittedJob,
+  type SubmittedSoundJob,
   type SubmittedVideoJob,
 } from "./protocol.ts";
 import { apimodelsGuide } from "./guides/apimodels.ts";
@@ -21,9 +22,9 @@ import { sendToProvider } from "./send.ts";
 import { gatherTaskImages, tasksFromHandle, tasksHandle, tasksHandleSchema, type SubmittedTasks } from "./tasks.ts";
 
 /**
- * APIMODELS (https://apimodels.app/docs): asynchronous, for images and videos alike (ADR 0005). A Job is one or more
- * tasks submitted to `/images/generations` or `/video/generations`, each polled at the same path with `?task_id=` until
- * it completes. Every model reads its own subset of the request fields; this Protocol sets only the ones they share
+ * APIMODELS (https://apimodels.app/docs): asynchronous, for images, videos and sounds alike (ADR 0005, ADR 0022). A Job
+ * is one or more tasks submitted to `/images/generations`, `/video/generations` or `/audio/generations`, each polled at
+ * the same path with `?task_id=` until it completes. Every model reads its own subset of the request fields; this Protocol sets only the ones they share
  * and passes the rest through from `provider_options`.
  */
 
@@ -69,8 +70,8 @@ async function errorOf(response: Response, providerId: string, options: readonly
 const uploadedSchema = z.object({ data: z.object({ publicUrl: z.string().min(1) }) });
 
 /**
- * Uploads one reference image through APIMODELS' own `POST /files`, which answers with a public link: some models take
- * only links, and the User's images then reach no host but APIMODELS (ADR 0010).
+ * Uploads one Reference through APIMODELS' own `POST /files`, which answers with a public link: some models take only
+ * links, and the User's files then reach no host but APIMODELS (ADR 0010). It takes images, sounds and videos.
  */
 async function upload(image: ReferenceImage, target: ModelTarget, http: HttpTransport, context: JobContext): Promise<string> {
   const { body, contentType } = multipartBody([], [{ name: "file", ...image }]);
@@ -78,7 +79,7 @@ async function upload(image: ReferenceImage, target: ModelTarget, http: HttpTran
   const failed = (error: Error) =>
     new ProviderError(
       error instanceof ProviderError ? error.kind : "other",
-      `Could not upload the reference image ${image.fileName} to ${providerLabel(target.providerId)}. ${error.message}`,
+      `Could not upload the ${image.mimeType.startsWith("image/") ? "reference image" : "Reference"} ${image.fileName} to ${providerLabel(target.providerId)}. ${error.message}`,
     );
   let response: Response;
   try {
@@ -229,6 +230,51 @@ function waitForImages(tasks: SubmittedTasks, target: ModelTarget, http: HttpTra
   };
 }
 
+const audioPath = "/audio/generations";
+
+const referenceKinds = ["video", "audio", "image"] as const;
+type ReferenceKind = (typeof referenceKinds)[number];
+/** One Reference of each kind, and what a model that reads the kind takes, as an error names them. */
+const oneOfKind: Record<ReferenceKind, string> = { video: "a video", audio: "an audio file", image: "an image" };
+const kindAsRead: Record<ReferenceKind, string> = { video: "a video", audio: "audio files", image: "an image" };
+
+/** Where one sound model reads the prompt and each kind of Reference from. */
+interface SoundModel {
+  /** The field the prompt goes in, where it is not `prompt`. */
+  promptField?: string;
+  /** The field each kind of Reference goes in; the model reads no Reference of a kind that has none. */
+  referenceFields: Partial<Record<ReferenceKind, string>>;
+  /** The video field holds one link where the others hold a list. */
+  oneVideo?: true;
+}
+
+/**
+ * The sound-effect models of `/audio/generations`, which APIMODELS' model list marks `audio` like its speech and
+ * transcription models (ADR 0022), with the fields its docs give each (docs/kling-audio, docs/seed-audio).
+ */
+const soundModels: Record<string, SoundModel> = {
+  "eleven-sfx-v3": { referenceFields: {} },
+  "kling-sound-effects": { referenceFields: {} },
+  "kling-video-to-audio": { promptField: "sound_effect_prompt", referenceFields: { video: "video_url" }, oneVideo: true },
+  "seed-audio-1.5-video-to-audio": { referenceFields: { video: "video_urls", audio: "audio_urls" } },
+};
+
+/** A model id not named above is sent every kind, in the lists APIMODELS' audio endpoint names them by. */
+const unlistedSoundModel: SoundModel = { referenceFields: { video: "video_urls", audio: "audio_urls", image: "image_urls" } };
+
+const soundResumeSchema = z.object({ taskId: z.string().min(1) });
+
+/** Polls a sound task until it is made or has failed; every link it gives is one sound. */
+function waitForSound(taskId: string, target: ModelTarget, http: HttpTransport, context: JobContext): SubmittedSoundJob {
+  return {
+    resumeHandle: { taskId },
+    async wait() {
+      const { urls, cost } = await pollTask(audioPath, taskId, target, http, context);
+      return { sounds: urls.map((url) => ({ url })), ...(cost === undefined ? {} : { cost }) };
+    },
+  };
+}
+
 const modelListSchema = z.object({
   data: z.array(
     z.object({ id: z.string(), aliases: z.array(z.string()).nullish(), modality: z.string().optional(), docs_url: z.string().nullish() }),
@@ -250,7 +296,7 @@ async function settingsRequest(url: string, target: ProviderTarget, http: HttpTr
   return response;
 }
 
-/** The public `GET /models`, keeping the image and video models. */
+/** The public `GET /models`, keeping the image and video models, and the sound models this Protocol knows. */
 async function fetchModelIds(target: ProviderTarget, http: HttpTransport): Promise<ModelIdsResult> {
   const response = await settingsRequest(`${baseUrlOf(target)}/models`, target, http);
   if (typeof response === "string") return { ok: false, message: response };
@@ -259,6 +305,7 @@ async function fetchModelIds(target: ProviderTarget, http: HttpTransport): Promi
   const modalities: Record<string, Modality> = {};
   for (const model of parsed.data.data) {
     if (model.modality === "image" || model.modality === "video") modalities[model.id] = model.modality;
+    else if (model.modality === "audio" && Object.hasOwn(soundModels, model.id)) modalities[model.id] = "sound";
   }
   return { ok: true, modelIds: Object.keys(modalities).sort(), modalities };
 }
@@ -277,13 +324,15 @@ export const apimodels: ProtocolAdapter = {
 
   parameterGuide: (modelId, modality) => (modality === "music" ? undefined : apimodelsGuide(modelId, modality)),
 
-  // APIMODELS has an image docs index but none for video.
+  // APIMODELS has an image docs index but none for video; its sound models are on the audio page.
   docsUrl: (modelId, modality = "image") =>
-    (modality === "music" ? undefined : apimodelsGuide(modelId, modality))?.sources[0] ?? (modality === "image" ? "https://apimodels.app/docs/image" : "https://apimodels.app/docs"),
+    (modality === "music" ? undefined : apimodelsGuide(modelId, modality))?.sources[0] ??
+    { image: "https://apimodels.app/docs/image", video: "https://apimodels.app/docs", music: "https://apimodels.app/docs", sound: "https://apimodels.app/docs/audio" }[modality],
 
   requestFields: {
     image: { shape: ["aspect_ratio", "size"], resolution: "resolution", format: "output_format" },
     video: { shape: ["aspect_ratio"], duration: "duration", resolution: "resolution" },
+    sound: { shape: [] },
   },
 
   reservedOptions: ["model", "prompt", "async", "image_urls"],
@@ -320,6 +369,44 @@ export const apimodels: ProtocolAdapter = {
     };
     const taskId = await submitTask(videoPath, body, Object.keys(request.providerOptions), target, http, context);
     return waitForVideo(taskId, target, http, context);
+  },
+
+  // Between them, the fields every sound model reads the prompt and the References from.
+  reservedSoundOptions: ["model", "prompt", "sound_effect_prompt", "video_url", "video_urls", "audio_urls", "image_urls"],
+
+  async submitSound(request, target, http, context) {
+    const model = soundModels[target.modelId.toLowerCase()] ?? unlistedSoundModel;
+    const ofKind = (kind: ReferenceKind) => request.references.filter((reference) => reference.mimeType.startsWith(`${kind}/`));
+    // A Reference the model has no field for cannot be sent at all, so it is refused before any upload (ADR 0022).
+    const read = referenceKinds.filter((kind) => model.referenceFields[kind] !== undefined);
+    const unread = referenceKinds.filter((kind) => !read.includes(kind) && ofKind(kind).length > 0);
+    if (unread.length > 0) {
+      const why =
+        read.length === 0
+          ? `${target.modelId} takes no references, so nothing was sent. Leave out \`references\` and describe the sound in the prompt.`
+          : `${target.modelId} has no field for ${unread.map((kind) => oneOfKind[kind]).join(" or ")}, so nothing was sent. It reads ${read.map((kind) => kindAsRead[kind]).join(" and ")} from \`references\`.`;
+      throw providerError("unsupported", target.providerId, why);
+    }
+    if (model.oneVideo && ofKind("video").length > 1) {
+      throw providerError(
+        "unsupported",
+        target.providerId,
+        `\`${model.referenceFields.video}\` holds one link on ${target.modelId}, and \`references\` holds ${ofKind("video").length} videos, so nothing was sent. Give the one video the sound is for.`,
+      );
+    }
+    const linked = await Promise.all(read.map(async (kind) => ({ kind, links: await uploadAll(ofKind(kind), target, http, context) })));
+    const referenceFields = Object.fromEntries(
+      linked.filter(({ links }) => links.length > 0).map(({ kind, links }) => [model.referenceFields[kind], kind === "video" && model.oneVideo ? links[0] : links]),
+    );
+    const body = { model: target.modelId, [model.promptField ?? "prompt"]: request.prompt, ...referenceFields, ...request.providerOptions };
+    const taskId = await submitTask(audioPath, body, Object.keys(request.providerOptions), target, http, context);
+    return waitForSound(taskId, target, http, context);
+  },
+
+  resumeSound(handle, target, http, context) {
+    const parsed = soundResumeSchema.safeParse(handle);
+    if (!parsed.success) throw providerError("other", target.providerId, "the Job history holds no task id to pick the sound Job up from.");
+    return waitForSound(parsed.data.taskId, target, http, context);
   },
 
   resumeVideo(handle, target, http, context) {

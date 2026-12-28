@@ -218,7 +218,7 @@ export function renderPage(nonce: string): string {
       <div class="fields">
         <div class="field"><label for="model-provider">Provider</label><select id="model-provider" required></select></div>
         <div class="field"><label for="model-protocol">Protocol</label><select id="model-protocol" required></select></div>
-        <div class="field"><label for="model-modality">Makes</label><select id="model-modality" required><option value="image">Images</option><option value="video">Videos</option><option value="music">Music</option></select></div>
+        <div class="field"><label for="model-modality">Makes</label><select id="model-modality" required><option value="image">Images</option><option value="video">Videos</option><option value="music">Music</option><option value="sound">Sound effects</option></select></div>
         <div class="field wide">
           <label for="model-id">Model id</label>
           <div class="inline"><input id="model-id" required spellcheck="false" list="model-ids" placeholder="gpt-image-1"><button id="fetch-models" type="button">Fetch model list</button></div>
@@ -244,7 +244,7 @@ export function renderPage(nonce: string): string {
       <select id="filter-outcome" aria-label="Status">
         <option value="">Any status</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="running">Running</option>
       </select>
-      <select id="filter-modality" aria-label="Images, videos or music"><option value="">Images, videos and music</option><option value="image">Images</option><option value="video">Videos</option><option value="music">Music</option></select>
+      <select id="filter-modality" aria-label="Images, videos, music or sound effects"><option value="">Images, videos, music and sound effects</option><option value="image">Images</option><option value="video">Videos</option><option value="music">Music</option><option value="sound">Sound effects</option></select>
       <span id="job-count" class="count" aria-live="polite"></span>
     </div>
     <div id="select-banner" class="banner" hidden></div>
@@ -546,14 +546,14 @@ function optionStatusesView(statuses) {
 }
 
 // What a Model of each Modality makes.
-const makes = { image: "Images", video: "Videos", music: "Music" };
+const makes = { image: "Images", video: "Videos", music: "Music", sound: "Sound effects" };
 
 function modelCard(model) {
   const alias = el("input", { value: model.alias, spellcheck: false });
   const provider = el("select", {}, ...options(providerIds.includes(model.provider) ? providerIds : [model.provider, ...providerIds], model.provider));
   const modelId = el("input", { value: model.modelId, spellcheck: false });
   const protocol = el("select", {}, ...options(protocols.includes(model.protocol) ? protocols : [model.protocol, ...protocols], model.protocol));
-  const modality = el("select", {}, ...options(["image", "video", "music"], model.modality));
+  const modality = el("select", {}, ...options(["image", "video", "music", "sound"], model.modality));
   // A local Model's Provider, model id and Protocol are set by local install.
   if (model.local) for (const input of [provider, modelId, protocol]) input.disabled = true;
   const notes = notesField(model.notes);
@@ -769,10 +769,10 @@ function setUpAddForm() {
   };
 }
 
-/** An image, video or track of a Job, or a placeholder once the file is gone. */
+/** An image, video, track or sound of a Job, or a placeholder once the file is gone. */
 function thumbnail(job, file) {
   const src = file.thumbnail + "?token=" + encodeURIComponent(token);
-  const media = job.modality === "music"
+  const media = job.modality === "music" || job.modality === "sound"
     ? el("audio", { className: "thumb music", src, title: file.path, controls: true, preload: "metadata" })
     : job.modality === "video"
     ? el("video", { className: "thumb video", src, title: file.path, controls: true, muted: true, preload: "metadata" })
@@ -886,7 +886,7 @@ function optionLine(option) {
 }
 
 function referenceThumbnail(reference) {
-  const media = thumbnail({ modality: reference.sound ? "music" : "image" }, reference);
+  const media = thumbnail({ modality: reference.sound ? "music" : reference.video ? "video" : "image" }, reference);
   const label = reference.frame === "first" ? "First frame" : reference.frame === "last" ? "Last frame" : "";
   const from = reference.sourceJob ? sourceJobLink(reference.sourceJob) : null;
   if (!label && !from) return media;
@@ -926,7 +926,7 @@ function parametersSection(job) {
 function jobCard(job) {
   const when = new Date(job.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   const outcome = job.outcome === "completed"
-    ? (job.modality === "video" ? "Video" : job.files.length + (job.modality === "music" ? " track(s)" : " image(s)"))
+    ? (job.modality === "video" ? "Video" : job.files.length + (job.modality === "music" ? " track(s)" : job.modality === "sound" ? " sound(s)" : " image(s)"))
     : job.interrupted ? "Interrupted" : job.outcome === "running" ? "Running…" : "Failed";
   const details = [];
   if (job.error) details.push(el("p", { className: "result failure", textContent: job.error }));

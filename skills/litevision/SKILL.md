@@ -1,6 +1,6 @@
 ---
 name: litevision
-description: Writing prompts for litevision's generate_image, generate_video, generate_music and generate_comparison, when to look at a result, when to propose a Comparison or new Model Notes, and setting up a local Model on the User's machine.
+description: Writing prompts for litevision's generate_image, generate_video, generate_music, generate_sound and generate_comparison, when to look at a result, when to propose a Comparison or new Model Notes, and setting up a local Model on the User's machine.
 ---
 
 # litevision
@@ -28,6 +28,17 @@ The rules above are for pictures. For `generate_music`:
 - **To change a Lyria 4 track**, send its `provider_result_id` as `previous_interaction_id` and say only what should change.
 
 You cannot hear a track. Report its lyrics, format and length, and leave how it sounds to the User.
+
+## Write a sound prompt
+
+For `generate_sound`, which makes sound effects, foley and ambience, not music and not speech:
+
+- **Describe the sound, not the picture**: what makes it, of what material and size, in what space, and how it changes, in the order it happens: "A heavy wooden door creaks open slowly, then slams shut in a stone hall." Audio terms work too: whoosh, impact, ambience, reverb.
+- **Several sounds in a row** fit in one prompt. An exact count ("knocks four times") is not always followed.
+- **Length** goes in the Model's own field, and usually sets the price. Where the Parameter Guide names that field, the length is checked: a result of another length comes back as a `mismatch`.
+- **For a video**, give the clip in `references`. The sound is then as long as the clip, which is not checked, and the prompt says what should be heard, not what is seen.
+
+You cannot hear a sound. Report its format and length, and leave how it sounds to the User: when they say a part of the prompt is missing from it, that is a Rating to record and a reason to try another sound Model.
 
 ## Set the size, resolution and length
 
@@ -72,6 +83,7 @@ Propose new Model Notes when a Rating or Pick shows something the Model's Notes 
 - OpenAI, Image prompting: https://developers.openai.com/api/docs/guides/image-prompting
 - Google, Nano Banana image generation, "Prompting guide and strategies": https://ai.google.dev/gemini-api/docs/image-generation
 - Google, Lyria music generation and prompt guide: https://ai.google.dev/gemini-api/docs/music-generation, https://ai.google.dev/gemini-api/docs/lyria-prompt-guide
+- ElevenLabs, Sound effects: https://elevenlabs.io/docs/overview/capabilities/sound-effects
 - Black Forest Labs, Prompting Basics and Technical Parameters: https://docs.bfl.ai/guides/prompting_unified_basics, https://docs.bfl.ai/guides/prompting_unified_technical
 - ByteDance, Seedream 4.0-4.5 prompt guide: https://docs.byteplus.com/en/docs/modelark/seedream-4-0-5-0-prompt-guide
 

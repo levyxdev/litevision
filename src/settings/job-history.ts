@@ -82,8 +82,10 @@ export interface ListedReference {
   path: string;
   thumbnail: string;
   frame?: Frame;
-  /** True for a reference sound of a music Job, going by its file name, which the page plays instead of showing. */
+  /** True for a reference sound of a music or sound Job, going by its file name, which the page plays instead of showing. */
   sound?: true;
+  /** True for the video a sound Job was given, going by its file name, which the page plays too. */
+  video?: true;
   sourceJob?: { jobId: string; result: number };
 }
 
@@ -123,7 +125,7 @@ export interface ListedJob {
   outcome: "running" | "completed" | "failed";
   /** A running Job whose litevision session has ended: nothing runs it now, and it can be deleted. */
   interrupted?: true;
-  /** Image Jobs make images, video Jobs one video, music Jobs one or more tracks. */
+  /** Image Jobs make images, video Jobs one video, music Jobs one or more tracks, sound Jobs one or more sounds. */
   modality: Modality;
   /** `thumbnail` is the path the settings server serves the file at; the page adds its token to it. `rating` is this result's own. */
   files: Array<{ path: string; thumbnail: string; rating: ListedRating | null; observed?: MediaFacts }>;
@@ -156,7 +158,7 @@ export const jobFilterInput = z.object({
   /** The Alias the Job recorded, whether or not a Model has it now. */
   model: z.string().min(1).optional(),
   outcome: z.enum(outcomes, { message: "Choose completed, failed or running." }).optional(),
-  modality: z.enum(modalities, { message: "Choose image, video or music." }).optional(),
+  modality: z.enum(modalities, { message: "Choose image, video, music or sound." }).optional(),
 }) satisfies z.ZodType<JobFilter>;
 
 /** What the Job history tab asks for: its filters, and where the page it wants starts. */
@@ -330,6 +332,7 @@ function listedRating(rating: RatingRecord): ListedRating {
 }
 
 const soundFile = /\.(mp3|wav|m4a|ogg|opus|flac|aac)$/i;
+const videoFile = /\.(mp4|mov|webm)$/i;
 
 function listedParameters(job: JobRecord): ListedParameters {
   const { requested, chosen } = listedRequest(job.parameters);
@@ -344,6 +347,7 @@ function listedParameters(job: JobRecord): ListedParameters {
         thumbnail: `/api/jobs/${encodeURIComponent(job.id)}/references/${index}`,
         ...(frame === undefined ? {} : { frame }),
         ...(soundFile.test(path) ? { sound: true as const } : {}),
+        ...(videoFile.test(path) ? { video: true as const } : {}),
         ...(source === undefined ? {} : { sourceJob: { jobId: source.jobId, result: source.result } }),
       };
     }),

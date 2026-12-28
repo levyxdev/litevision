@@ -44,14 +44,15 @@ describe("an APIMODELS Provider in the settings page", () => {
     expect(response.text).not.toContain(apiKey);
   });
 
-  test("lists the image and video models, each with its Modality, and leaves out chat and audio", async () => {
+  test("lists the image, video and sound models, each with its Modality, and leaves out chat and speech", async () => {
     const h = await start({ ...saved, routes: { [modelsUrl]: fixture("apimodels/models.json") } });
     const response = await h.send("POST", "/api/providers/apimodels/model-ids", { body: { protocol: "apimodels" } });
 
     expect(response.json()).toMatchObject({
       result: "success",
-      modelIds: ["ai-lipsync", "doubao-seedream-5-5", "gpt-image-2-lite", "grok-imagine-video-1.5-lite", "minimax-h3-lite", "muse-image", "nano-banana-3"],
-      modalities: { "gpt-image-2-lite": "image", "minimax-h3-lite": "video", "ai-lipsync": "video" },
+      modelIds: ["ai-lipsync", "doubao-seedream-5-5", "eleven-sfx-v3", "gpt-image-2-lite", "grok-imagine-video-1.5-lite", "kling-video-to-audio", "minimax-h3-lite", "muse-image", "nano-banana-3"],
+      // APIMODELS marks both sound models `audio`, as it does `eleven-dialogue`, which is speech and stays out.
+      modalities: { "gpt-image-2-lite": "image", "minimax-h3-lite": "video", "ai-lipsync": "video", "eleven-sfx-v3": "sound", "kling-video-to-audio": "sound" },
     });
   });
 

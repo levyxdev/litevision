@@ -36,7 +36,7 @@ export interface ParameterGuide {
   notes?: string[];
   /** The fields the result check reads the requested shape from, tried in order (ADR 0006, ADR 0010). */
   shapeFields: ShapeField[];
-  /** The field the result check reads the requested length in seconds from; video only. */
+  /** The field the result check reads the requested length in seconds from; video and sound only. */
   durationField?: string;
   /**
    * The pixel size of each resolution tier at each aspect ratio, by tier as written and then ratio, e.g.
@@ -256,11 +256,11 @@ export interface Requested {
    * result's format goes unchecked. Absent on Jobs recorded before it was checked.
    */
   format?: string | null;
-  /** Video only: the length in seconds; null when unreadable, so the length goes unchecked. Absent on image Jobs. */
+  /** Video and sound only: the length in seconds; null when unreadable, so the length goes unchecked. Absent on image and music Jobs. */
   seconds?: number | null;
 }
 
-/** Reads what a request body asks for from the fields to read; the length only for video. */
+/** Reads what a request body asks for from the fields to read; the length only for video and sound (ADR 0022). */
 export function readRequested(fields: RequestFields, body: Record<string, unknown>, modality: Modality): Requested {
   const shape = readShape(fields.shape, body);
   const resolution = readResolution(fields.resolution, body);
@@ -270,6 +270,6 @@ export function readRequested(fields: RequestFields, body: Record<string, unknow
     resolution,
     size: shape !== null && parseSize(shape) !== undefined ? shape : (tierSize ?? null),
     format: readFormat(fields.format, body),
-    ...(modality === "video" ? { seconds: readSeconds(fields.duration, body) } : {}),
+    ...(modality === "video" || modality === "sound" ? { seconds: readSeconds(fields.duration, body) } : {}),
   };
 }

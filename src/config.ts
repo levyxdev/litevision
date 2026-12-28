@@ -54,6 +54,7 @@ const configSchema = z.object({
   defaultImageModel: z.string().optional(),
   defaultVideoModel: z.string().optional(),
   defaultMusicModel: z.string().optional(),
+  defaultSoundModel: z.string().optional(),
 });
 
 export const credentialsSchema = z.record(z.string(), z.object({ apiKey: z.string().min(1) }));
@@ -117,7 +118,7 @@ export interface ResolvedModel {
 }
 
 /** Where the Config keeps each Modality's default Model. */
-export const defaultKey = { image: "defaultImageModel", video: "defaultVideoModel", music: "defaultMusicModel" } as const satisfies Record<Modality, string>;
+export const defaultKey = { image: "defaultImageModel", video: "defaultVideoModel", music: "defaultMusicModel", sound: "defaultSoundModel" } as const satisfies Record<Modality, string>;
 
 /** The default Model's Alias for a Modality, when one is set and that Model exists with that Modality. */
 export function defaultModelAlias(config: Config, modality: Modality = "image"): string | undefined {

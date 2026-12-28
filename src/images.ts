@@ -50,6 +50,26 @@ export async function readMusicReferences(paths: string[], cwd: string): Promise
   });
 }
 
+/** Recognises a video by its container; an M4A, which is an MP4 that holds only sound, must be ruled out first. */
+export function videoTypeOf(bytes: Uint8Array): ImageType | undefined {
+  const ascii = (start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end));
+  if (ascii(4, 8) === "ftyp") {
+    return ascii(8, 12).startsWith("qt") ? { extension: "mov", mimeType: "video/quicktime" } : { extension: "mp4", mimeType: "video/mp4" };
+  }
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return { extension: "webm", mimeType: "video/webm" };
+  return undefined;
+}
+
+/** Reads a sound Job's References from disk, the video the sound is for, audio files or images, as {@link readReferences}. */
+export async function readSoundReferences(paths: string[], cwd: string): Promise<ReferenceImage[]> {
+  return readFiles(paths, cwd, {
+    what: "Reference",
+    file: "a video, audio or image file",
+    typeOf: (bytes) => imageTypeOf(bytes) ?? audioTypeOf(bytes) ?? videoTypeOf(bytes),
+    known: "a video, audio file or image litevision recognises: MP4, MOV, WebM, MP3, WAV, M4A, OGG, FLAC, AAC, PNG, JPEG, WebP, GIF, AVIF, HEIC or SVG",
+  });
+}
+
 /** What {@link readFiles} accepts, and the words its errors use for it. */
 interface Accepted {
   what: string;

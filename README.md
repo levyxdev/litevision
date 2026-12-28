@@ -1,8 +1,8 @@
 # litevision
 
-Let an AI agent generate images, videos and music through models you already pay for.
+Let an AI agent generate images, videos, music and sound effects through models you already pay for.
 
-litevision is a local [MCP](https://modelcontextprotocol.io) server. You configure your own Providers (OpenAI, Gemini, Venice, APIMart, APIMODELS, or any compatible relay) once, in a settings page on your own machine. Your Agent (Claude Code, Codex, …) then generates images, videos and music with them and gets back file paths. Your API keys never pass through the conversation.
+litevision is a local [MCP](https://modelcontextprotocol.io) server. You configure your own Providers (OpenAI, Gemini, Venice, APIMart, APIMODELS, or any compatible relay) once, in a settings page on your own machine. Your Agent (Claude Code, Codex, …) then generates images, videos, music and sound effects with them and gets back file paths. Your API keys never pass through the conversation.
 
 ## Install
 
@@ -45,7 +45,7 @@ npx -y litevision settings
 The page listens on `127.0.0.1` only, behind a one-time token, and shuts down after a few idle minutes. On it you:
 
 1. **Add a Provider**: a name, a base URL, and its API key (the Credential). "Test connection" checks the key.
-2. **Add Models**: an Alias your Agent will use (e.g. `gpt-image-cheap`; suggested from the Provider id and model id, such as `openai-gpt-image-2`), the Provider's model id, the Protocol it speaks, and whether it makes images, videos or music (filled in for you when the Provider's model list says):
+2. **Add Models**: an Alias your Agent will use (e.g. `gpt-image-cheap`; suggested from the Provider id and model id, such as `openai-gpt-image-2`), the Provider's model id, the Protocol it speaks, and whether it makes images, videos, music or sound effects (filled in for you when the Provider's model list says):
 
    | Protocol | For |
    | --- | --- |
@@ -53,11 +53,11 @@ The page listens on `127.0.0.1` only, behind a one-time token, and shuts down af
    | `gemini` | Google's Gemini API (Interactions API), images and music (Lyria) |
    | `venice` | Venice |
    | `apimart` | APIMart, images and music (`flowmusic`, `ai-music`) |
-   | `apimodels` | APIMODELS (apimodels.app), images and videos. Image Models make one image per request, so litevision sends several a few seconds apart: APIMODELS answers an identical request within 5 seconds with the one it already has. Video Models that work from a video or a sound (lip-sync, upscaling) are not supported. |
+   | `apimodels` | APIMODELS (apimodels.app), images, videos and sound effects (`eleven-sfx-v3`, `kling-sound-effects`, `kling-video-to-audio`, `seed-audio-1.5-video-to-audio`). Image Models make one image per request, so litevision sends several a few seconds apart: APIMODELS answers an identical request within 5 seconds with the one it already has. Video Models that work from a video or a sound (lip-sync, upscaling) are not supported. |
    | `codex` | Your ChatGPT plan, through the Codex installed on your computer (see below), images only, with no API key or base URL. The model id is `image_gen`. |
    | `sdcpp` | Local Models, which only `litevision local install` adds (see below), with no API key or base URL. The model id is a recipe in the Runtime's model folder that names the weight files. |
 
-3. **Pick a default image Model** (and a default video and music Model) and, optionally, write Model Notes ("photoreal, cheap, bad at Chinese text") so the Agent knows when to choose each one.
+3. **Pick a default image Model** (and a default video, music and sound Model) and, optionally, write Model Notes ("photoreal, cheap, bad at Chinese text") so the Agent knows when to choose each one.
 4. **Optionally, set Standing Options** on a Model: a JSON object of the Provider's own request fields, such as `{ "quality": "high" }`, that every Job on it sends, or let the Agent set them once you agree. The Agent's `provider_options` override them for one Job.
 
 ### Your ChatGPT plan, through Codex
@@ -107,7 +107,7 @@ On the settings page, the `local` Provider's "Test connection" checks that `sd-s
 
 litevision starts its `sd-server` when a local Job needs it and shares it between all your Agent sessions; it does not use an `sd-server` you run yourself, so you can remove yours and keep only litevision's.
 
-The page also shows the Job history, with the images, videos and music and any Ratings you gave, and lets you rate a Job or one of its results. Each Model shows its Option Statuses read-only: what litevision has learned about the `provider_options` values sent to it.
+The page also shows the Job history, with the images, videos, music and sounds and any Ratings you gave, and lets you rate a Job or one of its results. Each Model shows its Option Statuses read-only: what litevision has learned about the `provider_options` values sent to it.
 
 ### Without the settings page
 
@@ -118,7 +118,7 @@ npx -y litevision provider set openai --base-url https://api.openai.com/v1
 npx -y litevision model set gpt-image --provider openai --model-id gpt-image-1 --protocol openai-images --default
 ```
 
-`model set` also takes `--modality video` or `--modality music`, `--notes` and `--standing-options '{"quality":"high"}'`. Each command adds what is missing or changes what is there, so running it again changes nothing.
+`model set` also takes `--modality video`, `--modality music` or `--modality sound`, `--notes` and `--standing-options '{"quality":"high"}'`. Each command adds what is missing or changes what is there, so running it again changes nothing.
 
 ### Claude Code on the web
 
@@ -137,8 +137,9 @@ The Job history, Ratings and Option Statuses of a web session end with it.
 | `generate_image` | Generates `n` images from a prompt, optionally with reference images. Size, quality and every other setting are the Model's own fields in `provider_options`, passed to the Provider as they are; without them the Provider's defaults apply. Saves the images, named after the optional `name`, and returns the file paths, with the size each image actually came out at and what litevision could not check against the request. With `wait: false` it returns the Job's id at once and the Job runs in the background, so several Jobs run at the same time and `get_job` collects each. |
 | `generate_video` | Generates a video from a prompt, optionally with a first and last frame and reference images. Shape, resolution and length are the Model's own fields in `provider_options`. Saves it, named after the optional `name`, and returns the file path, with the video's actual size and length and what litevision could not check against the request. Takes `wait: false` like `generate_image`. |
 | `generate_music` | Generates a song or an instrumental from a prompt, optionally from reference sounds or images on Models that take them. Lyrics, length, tempo and format are the Model's own fields in `provider_options`, or words in the prompt where it has none. Saves every track the Provider makes, named after the optional `name`, and returns the file paths, with the lyrics, each track's actual format and length, and on Gemini the `provider_result_id` a later Job can edit the track by. Takes `wait: false` like `generate_image`. |
+| `generate_sound` | Generates a sound effect, foley or ambience from a prompt, optionally for a video given in `references` on Models that take one. Length, looping and format are the Model's own fields in `provider_options`. Saves every sound the Provider makes, named after the optional `name`, and returns the file paths. The length and the file format are checked where the request names them. Takes `wait: false` like `generate_image`. |
 | `generate_comparison` | Starts 2 to 4 Jobs of one Modality together, differing in prompt, Model or both, each with its own `provider_options` and `name`, so you can choose among the results. The Agent starts one only when you ask for it or agree to it. |
-| `get_job` | Waits for, or reports on, a Job that was still running when `generate_image`, `generate_video`, `generate_music` or `generate_comparison` returned, as one started with `wait: false` always is. Also shows the Job's Source Jobs: the earlier Jobs whose results it was given as References. |
+| `get_job` | Waits for, or reports on, a Job that was still running when `generate_image`, `generate_video`, `generate_music`, `generate_sound` or `generate_comparison` returned, as one started with `wait: false` always is. Also shows the Job's Source Jobs: the earlier Jobs whose results it was given as References. |
 | `cancel_job` | Cancels a running Job. A local one stops at the Runtime's next step, or never starts if it is still waiting for its turn; on a cloud Model litevision only stops waiting, and the Provider may still bill for it. |
 | `list_models` | Lists the configured Models with their Modality, Model Notes, Standing Options, a summary of their Parameter Guide and the `provider_options` keys under each Option Status; for one Model, also its docs link, full Parameter Guide (each parameter's values, default and price effect, with sources and the date they were checked) or the Provider's own parameter schema where it publishes one, each Option Status with its values, date and Job, its five most recent Ratings with each Job's Source Jobs, and the Picks of up to five Comparisons it took part in (most recently picked first). |
 | `pick_result` | Records your Pick when you choose among a Comparison's results; choosing again replaces it. A Pick says which you prefer, not that it is good, so it changes no Option Status. You can also pick in the settings page's Job history, which shows a Comparison's Jobs together. |
@@ -166,7 +167,7 @@ Fields checked together, such as `width` and `height`, share one; a nested field
 | What | Where |
 | --- | --- |
 | Providers, Models (`config.json`), Credentials (`credentials.json`, mode 600), Job history (`jobs.jsonl`), the cached parameter descriptions Providers give (`capabilities.json`), and for local Models `sd-server` (`runtime/`) and the weights, in ComfyUI's folder layout, with a recipe for each Model (`models/`) | `~/.litevision/`, or `LITEVISION_HOME` |
-| Generated images, videos and music, unless the Agent passes `output_path` | `~/litevision/outputs/<date>/` |
+| Generated images, videos, music and sounds, unless the Agent passes `output_path` | `~/litevision/outputs/<date>/` |
 
 A saved file is named after the `name` the Agent passes, in any language, with only the characters a path cannot hold removed, and any image, video or sound extension it ends in (the file gets its own): `张三.png`, or `张三-1.png`, `张三-2.png` for a Job with several results. Without `name` it is named after the time the Job started, e.g. `140500.png`. A name already taken in the folder gets the next free number, `张三-2.png`, `张三-3.png`. The Job history records which files each Job saved, with a hash of each file's content. When a later Job is given one of them, or a copy of it anywhere, as a Reference, litevision finds the earlier Job by that hash and records it as a Source Job, so a chain of edits and its Ratings can be read in order. It never reads old files again: delete the ones you don't want, and a deleted one is shown as deleted.
 

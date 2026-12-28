@@ -46,7 +46,7 @@ import { updateNotesAsAgent } from "./model-notes.ts";
 import { byStatus, optionStatusNames, optionStatusReader, type OptionStatus, type OptionStatusName, type StatusedModel } from "./option-status.ts";
 import { showSourceJobs, type ShownSourceJob } from "./source-jobs.ts";
 import { mergeOptions, optionSources, updateStandingOptionsAsAgent, type OptionInputs, type OptionSources } from "./standing-options.ts";
-import { normaliseImageRequest, normaliseMusicRequest, normaliseVideoRequest } from "./protocols/requests.ts";
+import { normaliseImageRequest, normaliseMusicRequest, normaliseSoundRequest, normaliseVideoRequest } from "./protocols/requests.ts";
 import { adapterFor, adapterForProtocol, credentialFor, supportedProtocols } from "./protocols/index.ts";
 import { setModel, setProvider } from "./configure.ts";
 import { credentialForm, detectPlatform, setupOnTheWeb, type Platform } from "./platform.ts";
@@ -94,7 +94,7 @@ const credentialRules: Record<Platform, string> = {
     `- ${setupOnTheWeb} When \`set_model\` returns \`credential_form\`, fill the form in from it: its host, and its header_name and prefix where it has them (without them, the key goes in \`Authorization: Bearer\`). After every change to litevision's configuration, replace litevision's lines in this environment's setup script with \`setup_script\`, so later sessions start configured; if the whole script would then pass the 100 lines Claude Code accepts, tell the User instead.`,
 };
 
-export const instructionsFor = (platform: Platform) => `litevision ${version} generates images, videos and music through Models the User configured with their own Providers. Before writing a prompt, use the litevision Skill; if you do not have it, mention once that the User can install it with \`npx skills add levyxdev/litevision\`.
+export const instructionsFor = (platform: Platform) => `litevision ${version} generates images, videos, music and sound effects through Models the User configured with their own Providers. Before writing a prompt, use the litevision Skill; if you do not have it, mention once that the User can install it with \`npx skills add levyxdev/litevision\`.
 
 ${credentialRules[platform]}
 - Use the Model the User names. Otherwise omit \`model\` for the default, unless the request needs something it lacks; then choose with \`list_models\`.
@@ -151,7 +151,7 @@ const listedModelSchema = z.object({
   alias: z.string(),
   provider: z.string(),
   model_id: z.string().describe("The Provider's own name for the model."),
-  modality: z.enum(modalities).describe("What the Model generates: images with `generate_image`, videos with `generate_video`, music with `generate_music`."),
+  modality: z.enum(modalities).describe("What the Model generates: images with `generate_image`, videos with `generate_video`, music with `generate_music`, sound effects with `generate_sound`."),
   notes: z.string().optional().describe("Model Notes: what the Model is good or bad at, agreed with the User."),
   standing_options: z
     .record(z.string(), z.unknown())
@@ -541,19 +541,23 @@ const uncheckedSchema = z
   .array(z.enum(checkedFacts))
   .optional()
   .describe(
-    "Present when litevision could not read from the request what the result should be, so did not check it: shape, size (in pixels), format or length (videos). For music only the format is ever checked.",
+    "Present when litevision could not read from the request what the result should be, so did not check it: shape, size (in pixels), format or length (videos and sounds). For music only the format is ever checked.",
   );
 
 /** The `unchecked` field of a Job's output: what litevision could not read from the request, so did not check. */
 function uncheckedOutput(requested: Requested, modality: Modality) {
   // Music has no shape or size, and its Models take a length only as a target, so `observed` just reports it.
   if (modality === "music") return { unchecked: requested.format == null ? ["format" as const] : [] };
+  // A sound has no shape or size either, but its Models take a length as a parameter (ADR 0022).
+  if (modality === "sound") {
+    return { unchecked: [...(requested.format == null ? ["format" as const] : []), ...(requested.seconds == null ? ["length" as const] : [])] };
+  }
   const unread: Record<(typeof checkedFacts)[number], boolean> = {
     shape: requested.shape === null,
     // Absent on a Job recorded before litevision checked it, so unchecked too.
     size: requested.size == null,
     format: requested.format == null,
-    // Only a video Job has a length.
+    // Only a video Job has a length here; a sound Job's is read above.
     length: requested.seconds === null,
   };
   return { unchecked: checkedFacts.filter((fact) => unread[fact]) };
@@ -719,7 +723,9 @@ interface PreparedJob {
   model: Model;
   /** Starts the Job; with `wait` false, returns it running at once. */
   start(how?: StartOptions & { comparison?: string }): Promise<JobState>;
-  report(job: JobState): z.input<z.ZodObject<typeof imageJobShape>> & z.input<z.ZodObject<typeof videoJobShape>> & z.input<z.ZodObject<typeof musicJobShape>>;
+  report(
+    job: JobState,
+  ): z.input<z.ZodObject<typeof imageJobShape>> & z.input<z.ZodObject<typeof videoJobShape>> & z.input<z.ZodObject<typeof musicJobShape>> & z.input<z.ZodObject<typeof soundJobShape>>;
   /** The Model's docs link, Option Statuses and Parameter Guide, for a failed Job's error (ADR 0010, ADR 0011). */
   hint: Hint;
   /** Where the options the Job sends came from. */
@@ -752,6 +758,8 @@ interface MusicArgs {
   name?: string;
   provider_options: Record<string, unknown>;
 }
+
+type SoundArgs = MusicArgs;
 
 const lyricsSchema = z.string().optional().describe("Music only: the lyrics the Provider wrote or sang, with the song's structure where it gives one.");
 
@@ -794,6 +802,19 @@ const musicJobShape = {
   provider_result_id: providerResultIdSchema,
   unchecked: uncheckedSchema,
   shortfall: z.string().optional().describe("Present when fewer tracks were saved than the Provider made: how many, and why."),
+  observed: observedSchema,
+  mismatch: mismatchSchema,
+  options_sent: optionsSentSchema,
+  overrides: overridesSchema,
+};
+
+const soundJobShape = {
+  job_id: z.string(),
+  status: jobStatusSchema,
+  model: z.string().describe("Alias of the Model that ran the Job."),
+  files: z.array(z.string()).optional().describe("Paths of the saved sounds, once the Job has completed: as many as the Provider made, usually one."),
+  unchecked: uncheckedSchema,
+  shortfall: z.string().optional().describe("Present when fewer sounds were saved than the Provider made: how many, and why."),
   observed: observedSchema,
   mismatch: mismatchSchema,
   options_sent: optionsSentSchema,
@@ -853,9 +874,9 @@ const comparisonOutput = {
     comparison_id: z.string(),
     modality: z.enum(modalities),
     jobs: z
-      .array(z.union([z.object(imageJobShape), z.object(videoJobShape), z.object(musicJobShape), failedJobSchema]))
+      .array(z.union([z.object(imageJobShape), z.object(videoJobShape), z.object(musicJobShape), z.object(soundJobShape), failedJobSchema]))
       .describe(
-        'One per variant, in the order given: each as `generate_image`, `generate_video` or `generate_music` returns it, or status "failed" with why.',
+        'One per variant, in the order given: each as `generate_image`, `generate_video`, `generate_music` or `generate_sound` returns it, or status "failed" with why.',
       ),
   };
 
@@ -864,8 +885,8 @@ const getJobOutput = {
     job_id: z.string(),
     status: jobStatusSchema,
     model: z.string().describe("Alias of the Model that ran the Job."),
-    files: z.array(z.string()).optional().describe("Paths of the saved images, video or music, once the Job has completed."),
-    shortfall: z.string().optional().describe("Present when fewer images than asked for, or fewer tracks than the Provider made, were saved: how many, and why."),
+    files: z.array(z.string()).optional().describe("Paths of the saved images, video, music or sounds, once the Job has completed."),
+    shortfall: z.string().optional().describe("Present when fewer images than asked for, or fewer tracks or sounds than the Provider made, were saved: how many, and why."),
     lyrics: lyricsSchema,
     provider_result_id: providerResultIdSchema,
     unchecked: uncheckedSchema,
@@ -925,6 +946,7 @@ const listModelsOutput = {
     default_model: z.string().optional().describe("Alias of the default image Model, used when `generate_image` gets no `model`."),
     default_video_model: z.string().optional().describe("Alias of the default video Model, used when `generate_video` gets no `model`."),
     default_music_model: z.string().optional().describe("Alias of the default music Model, used when `generate_music` gets no `model`."),
+    default_sound_model: z.string().optional().describe("Alias of the default sound Model, used when `generate_sound` gets no `model`."),
     models: z.array(listedModelSchema),
   };
 
@@ -1099,8 +1121,32 @@ export function createServer(deps: ServerDeps): McpServer {
     };
   };
 
+  /** Checks a sound Job against its Model before anything is sent, so a bad request starts no Job. */
+  const prepareSound = async (resolved: ResolvedModel, args: SoundArgs): Promise<PreparedJob> => {
+    const { model } = resolved;
+    const adapter = adapterFor(model);
+    const info = await modelInfo(infoDeps, resolved);
+    const credential = await credentialFor(deps.dirs, resolved.provider, adapter, platform);
+    const options = optionsFor(model, args.provider_options);
+    const normalised = await normaliseSoundRequest({ prompt: args.prompt, references: args.references, providerOptions: options.sent }, model, adapter, cwd);
+    const outputDir = args.output_path === undefined ? undefined : resolve(cwd, args.output_path);
+    const name = checkedName(args.name);
+    return {
+      model,
+      optionSplit: options.split,
+      start: ({ comparison, wait } = {}) =>
+        jobs.startSound({ ...resolved, adapter, credential, normalised, outputDir, options: options.inputs, ...(name === undefined ? {} : { name }), ...(comparison === undefined ? {} : { comparison }) }, { wait }),
+      hint: async (kind) => failureHint(info, model.provider, await modelStatuses(deps, model), options.sent, kind),
+      report: (job) => ({ ...jobOutput(job), ...uncheckedOutput(normalised.requested, model.modality), ...optionsOutput(options.split) }),
+    };
+  };
+
   /** Runs one prepared Job on its own, as each generation tool does; with `wait` false, in the background. */
-  const runSingle = async (wait: boolean, outputSchema: typeof imageJobShape | typeof videoJobShape | typeof musicJobShape, prepare: () => Promise<PreparedJob>) => {
+  const runSingle = async (
+    wait: boolean,
+    outputSchema: typeof imageJobShape | typeof videoJobShape | typeof musicJobShape | typeof soundJobShape,
+    prepare: () => Promise<PreparedJob>,
+  ) => {
     let prepared: PreparedJob | undefined;
     try {
       prepared = await prepare();
@@ -1218,6 +1264,44 @@ export function createServer(deps: ServerDeps): McpServer {
   );
 
   server.registerTool(
+    "generate_sound",
+    {
+      description:
+        `Generate a sound effect, foley or ambience, not music and not speech, from a text prompt with one of the User's configured sound Models, optionally for a video given in \`references\`. Saves the sounds locally and returns their file paths. A Job still running continues in the background, and \`get_job\` collects it. ${severalJobs}`,
+      inputSchema: z.strictObject({
+        prompt: z
+          .string()
+          .min(1)
+          .describe("Sent to the Model verbatim, in the field it reads its prompt from. Describe the sound itself: its source, material, space and how it changes over time."),
+        model: z.string().optional().describe("Alias of the sound Model to use. Omit to use the default sound Model."),
+        references: z
+          .array(z.string().min(1))
+          .default([])
+          .describe(
+            "Local paths of the video the sound is for, or of audio files or images to generate from, on Models that take them: its Parameter Guide says which. Relative paths resolve against litevision's working directory. Each is sent in the field the Model reads that kind of file from.",
+          ),
+        output_path: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Folder to save the sounds in; created if missing. Relative paths resolve against litevision's working directory. Omit to save under a dated folder in the User's home directory.",
+          ),
+        name: nameSchema("the sounds", "张三.mp3; several sounds as 张三-1.mp3, 张三-2.mp3", "140500.mp3"),
+        provider_options: z
+          .record(z.string(), z.unknown())
+          .default({})
+          .describe(
+            `The Model's own request fields, passed through untouched, e.g. { "duration_seconds": 4, "loop": true } for ElevenLabs Sound Effects: see its Parameter Guide in \`list_models\`. The length is one of them, under the Model's own name, and usually sets the price. ${overStanding} Only the model id, prompt and reference fields are litevision's.`,
+          ),
+        wait: waitSchema,
+      }),
+      outputSchema: soundJobShape,
+    },
+    async ({ model: alias, wait, ...args }) => runSingle(wait, soundJobShape, async () => prepareSound(resolveModel(await loadConfig(deps.dirs), alias, "sound"), args)),
+  );
+
+  server.registerTool(
     "generate_comparison",
     {
       description: `Start a Comparison: 2 to ${maxComparisonVariants} Jobs together for one request, differing in prompt, in Model, or both, so the User can choose among their results. It costs as much as all its Jobs. All variants' Models must share one Modality. Saves each Job's files locally and returns them under one Comparison id; show the User every result. A Job still running continues in the background, and \`get_job\` collects it.`,
@@ -1246,7 +1330,7 @@ export function createServer(deps: ServerDeps): McpServer {
         modality: z
           .enum(modalities)
           .optional()
-          .describe("image, video or music. Omit to take it from the variants' Models; when no variant names one, image."),
+          .describe("image, video, music or sound. Omit to take it from the variants' Models; when no variant names one, image."),
         references: referencesSchema("every Job gets"),
         output_path: z
           .string()
@@ -1268,7 +1352,7 @@ export function createServer(deps: ServerDeps): McpServer {
           throw new ConfigError(
             modality === "video"
               ? "A video Job makes one video, so leave `n` out of a video Comparison's variants."
-              : "A music Job makes as many tracks as its Provider does, so leave `n` out of a music Comparison's variants.",
+              : `A ${modality} Job makes as many ${modality === "music" ? "tracks" : "sounds"} as its Provider does, so leave \`n\` out of a ${modality} Comparison's variants.`,
           );
         }
         // Every variant is checked before any Job starts, so a bad one costs nothing.
@@ -1283,6 +1367,7 @@ export function createServer(deps: ServerDeps): McpServer {
               ...(variant.name === undefined ? {} : { name: variant.name }),
             };
             if (modality === "music") return prepareMusic(resolved, shared);
+            if (modality === "sound") return prepareSound(resolved, shared);
             return modality === "video"
               ? prepareVideo(resolved, shared)
               : prepareImage(resolved, { ...shared, n: variant.n ?? 1 });
@@ -1320,9 +1405,9 @@ export function createServer(deps: ServerDeps): McpServer {
     "get_job",
     {
       description:
-        "Get a Job's status, waiting up to two minutes while it runs; once it has completed, the paths of its saved images, video or music. Use it when `generate_image`, `generate_video`, `generate_music` or `generate_comparison` returned a Job that is still running, as they do at once with `wait: false`.",
+        "Get a Job's status, waiting up to two minutes while it runs; once it has completed, the paths of its saved images, video, music or sounds. Use it when `generate_image`, `generate_video`, `generate_music`, `generate_sound` or `generate_comparison` returned a Job that is still running, as they do at once with `wait: false`.",
       inputSchema: {
-        job_id: z.string().min(1).describe("The `job_id` that `generate_image`, `generate_video`, `generate_music` or `generate_comparison` returned."),
+        job_id: z.string().min(1).describe("The `job_id` that `generate_image`, `generate_video`, `generate_music`, `generate_sound` or `generate_comparison` returned."),
       },
       outputSchema: getJobOutput,
     },
@@ -1355,7 +1440,7 @@ export function createServer(deps: ServerDeps): McpServer {
       description:
         "Cancel a running Job the User no longer wants, such as a long local one. On a local Model the Runtime stops it at its next step and keeps the Model loaded; a Job still waiting for its turn never starts. On a cloud Model litevision only stops waiting: the Provider may still finish the Job and bill for it; on `codex` the Job stops. While it is `cancelling`, `get_job` shows it end.",
       inputSchema: {
-        job_id: z.string().min(1).describe("The `job_id` that `generate_image`, `generate_video`, `generate_music` or `generate_comparison` returned."),
+        job_id: z.string().min(1).describe("The `job_id` that `generate_image`, `generate_video`, `generate_music`, `generate_sound` or `generate_comparison` returned."),
       },
       outputSchema: cancelOutput,
     },
@@ -1373,7 +1458,7 @@ export function createServer(deps: ServerDeps): McpServer {
     "delete_jobs",
     {
       description:
-        "Delete Jobs from the User's Job history for good, with no undo: their records, Ratings and Picks, and the image, video and music files they saved. References are never deleted, nor are folders named with `output_path`. Give exactly one of `job_ids`, `comparison_ids` or `all`. A Job a litevision session is still running is left alone: cancel it first. A Job whose session ended before it finished is interrupted, and is deleted like any other. What litevision learnt about each Model's `provider_options` is kept. Tell the User what the report says was skipped and why.",
+        "Delete Jobs from the User's Job history for good, with no undo: their records, Ratings and Picks, and the image, video, music and sound files they saved. References are never deleted, nor are folders named with `output_path`. Give exactly one of `job_ids`, `comparison_ids` or `all`. A Job a litevision session is still running is left alone: cancel it first. A Job whose session ended before it finished is interrupted, and is deleted like any other. What litevision learnt about each Model's `provider_options` is kept. Tell the User what the report says was skipped and why.",
       inputSchema: {
         job_ids: z.array(z.string().min(1)).min(1).optional().describe("The Jobs to delete."),
         comparison_ids: z.array(z.string().min(1)).min(1).optional().describe("Comparisons to delete with all their Jobs."),
@@ -1400,7 +1485,7 @@ export function createServer(deps: ServerDeps): McpServer {
       description:
         "Record the User's Rating of a completed Job, or of one result of it: their own verdict, good or bad, plus a one-line reason in their words. Never invent a verdict or rate a result yourself. A later Rating of the same Job and result replaces the earlier one; a Rating of the whole Job and one of a single result stand side by side.",
       inputSchema: {
-        job_id: z.string().min(1).describe("The `job_id` that `generate_image`, `generate_video`, `generate_music` or `get_job` returned."),
+        job_id: z.string().min(1).describe("The `job_id` that `generate_image`, `generate_video`, `generate_music`, `generate_sound` or `get_job` returned."),
         result: z
           .number()
           .int()
@@ -1458,7 +1543,7 @@ export function createServer(deps: ServerDeps): McpServer {
     "list_models",
     {
       description:
-        "List the User's configured Models, to choose one by what it accepts and costs: each Model's Alias, Modality (image, video or music), model id, Provider, Model Notes, Standing Options, a summary of its Parameter Guide and the `provider_options` keys under each Option Status, and the default Model of each Modality. Pass `model` for one Model in detail: its docs link, full Parameter Guide (or the Provider's own parameter schema, which wins), each Option Status with its value, Job, date and reason, its five most recent Ratings and the Picks of up to five Comparisons it took part in. Each Comparison lists its Jobs with only what differed between them, `model`, `prompt` (whole) or the differing `provider_options`; a field left out was the same on every Job, and `picked` marks the User's choice. An Option Status is what the latest evidence shows of a value sent, from facts alone: Honoured, the result was checked and matched; Ignored, it was checked and did not match; Rejected, the Provider's error named it; Accepted, the Provider did not reject it, but nothing checks its effect. Providers change their rules, so read the docs first when a date is old.",
+        "List the User's configured Models, to choose one by what it accepts and costs: each Model's Alias, Modality (image, video, music or sound), model id, Provider, Model Notes, Standing Options, a summary of its Parameter Guide and the `provider_options` keys under each Option Status, and the default Model of each Modality. Pass `model` for one Model in detail: its docs link, full Parameter Guide (or the Provider's own parameter schema, which wins), each Option Status with its value, Job, date and reason, its five most recent Ratings and the Picks of up to five Comparisons it took part in. Each Comparison lists its Jobs with only what differed between them, `model`, `prompt` (whole) or the differing `provider_options`; a field left out was the same on every Job, and `picked` marks the User's choice. An Option Status is what the latest evidence shows of a value sent, from facts alone: Honoured, the result was checked and matched; Ignored, it was checked and did not match; Rejected, the Provider's error named it; Accepted, the Provider did not reject it, but nothing checks its effect. Providers change their rules, so read the docs first when a date is old.",
       inputSchema: {
         model: z.string().optional().describe("Alias of one Model to describe in detail. Omit to list every Model."),
       },
@@ -1471,6 +1556,7 @@ export function createServer(deps: ServerDeps): McpServer {
         const defaultModel = defaultModelAlias(config, "image");
         const defaultVideoModel = defaultModelAlias(config, "video");
         const defaultMusicModel = defaultModelAlias(config, "music");
+        const defaultSoundModel = defaultModelAlias(config, "sound");
         let models = config.models;
         if (alias !== undefined) {
           models = models.filter((model) => model.alias === alias);
@@ -1482,7 +1568,7 @@ export function createServer(deps: ServerDeps): McpServer {
         const statusesOf = await optionStatusReader(deps.dirs);
         const detailed = alias !== undefined;
         const entries = await Promise.all(models.map((model) => listedModel(infoDeps, config, model, detailed, ratedJobs, statusesOf)));
-        return toolResult(listModelsOutput, { ...(detailed ? {} : { default_model: defaultModel, default_video_model: defaultVideoModel, default_music_model: defaultMusicModel }), models: entries });
+        return toolResult(listModelsOutput, { ...(detailed ? {} : { default_model: defaultModel, default_video_model: defaultVideoModel, default_music_model: defaultMusicModel, default_sound_model: defaultSoundModel }), models: entries });
       } catch (error) {
         if (error instanceof ConfigError) return toolError(error.message);
         throw error;
@@ -1606,7 +1692,7 @@ export function createServer(deps: ServerDeps): McpServer {
         provider: z.string().min(1).optional().describe("The id of the Provider that serves it."),
         model_id: z.string().min(1).optional().describe("The Provider's own name for the model."),
         protocol: z.string().min(1).optional().describe(`The Protocol it speaks: one of ${supportedProtocols().join(", ")}.`),
-        modality: z.enum(modalities).optional().describe("What it generates; a new Model makes images unless this says `video` or `music`."),
+        modality: z.enum(modalities).optional().describe("What it generates; a new Model makes images unless this says `video`, `music` or `sound`."),
         default: z.boolean().optional().describe("True makes it the default Model of its Modality."),
       },
       outputSchema: modelOutput,

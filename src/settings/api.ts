@@ -200,6 +200,13 @@ const routes: Route[] = [
     }),
   },
   {
+    method: "PUT",
+    path: "/api/default-sound-model",
+    handler: async ({ dirs, body }) => ({
+      body: { defaultSoundModel: (await setDefaultModel(dirs, "sound", parse(setDefaultInput, body).alias)).alias },
+    }),
+  },
+  {
     method: "GET",
     path: "/api/jobs",
     handler: async ({ dirs, query }) => ({ body: await jobHistoryPage(dirs, parse(jobHistoryQuery, Object.fromEntries(query))) }),

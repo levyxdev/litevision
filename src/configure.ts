@@ -129,7 +129,7 @@ export function parseConfigure(subject: "provider" | "model", [action, name, ...
       setting.standingOptions = options as Record<string, unknown>;
     } else if (key === "modality") {
       const modality = modalities.find((known) => known === flagValue);
-      if (modality === undefined) return "--modality is image, video or music.";
+      if (modality === undefined) return "--modality is image, video, music or sound.";
       setting.modality = modality;
     } else {
       (setting as unknown as Record<string, string>)[key] = flagValue;

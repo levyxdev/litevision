@@ -1,0 +1,18 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "taskId": "cmy72hi6u14l7qq01e3hw8w9l",
+    "state": "processing",
+    "model": "eleven-sfx-v3",
+    "userId": "user0000000000000000000000",
+    "resultJson": null,
+    "failCode": null,
+    "failMsg": null,
+    "createTime": 1798449648726,
+    "currency": "USD",
+    "param": "{\"input\":{\"prompt\":\"A heavy wooden door creaks open slowly, then slams shut\",\"duration_seconds\":5},\"model\":\"eleven-sfx-v3\",\"apiKeyId\":\"key00000000000000000000000\",\"entryHost\":\"api.apimodels.app\"}",
+    "modelDisplayName": "Sound Effects v3",
+    "modelType": "TEXT_TO_SPEECH"
+  }
+}

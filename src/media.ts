@@ -1,5 +1,5 @@
 import { audioSeconds, audioTypeOf } from "./audio.ts";
-import { imageTypeOf, type ImageType } from "./images.ts";
+import { imageTypeOf, videoTypeOf, type ImageType } from "./images.ts";
 import { svgSize } from "./svg.ts";
 
 /**
@@ -28,11 +28,7 @@ export function fileTypeOf(bytes: Uint8Array): ImageType | undefined {
   // Before the videos: an M4A is an MP4 that holds only sound.
   const audio = audioTypeOf(bytes);
   if (audio !== undefined) return audio;
-  if (ascii(bytes, 4, 8) === "ftyp") {
-    return ascii(bytes, 8, 12).startsWith("qt") ? { extension: "mov", mimeType: "video/quicktime" } : { extension: "mp4", mimeType: "video/mp4" };
-  }
-  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return { extension: "webm", mimeType: "video/webm" };
-  return undefined;
+  return videoTypeOf(bytes);
 }
 
 /**

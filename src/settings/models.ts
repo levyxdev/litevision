@@ -42,7 +42,7 @@ export const addModelInput = z.object({
   protocol: z
     .string()
     .refine((value) => supportedProtocols().includes(value), { error: () => `Choose a supported Protocol: ${supportedProtocols().join(", ")}.` }),
-  modality: z.enum(modalities, { error: () => "Choose whether the Model makes images, videos or music." }).default("image"),
+  modality: z.enum(modalities, { error: () => "Choose whether the Model makes images, videos, music or sound effects." }).default("image"),
   notes: notes.optional(),
   /** Checked against the Model's Protocol once it is known; `null` or `{}` clears them. */
   standingOptions: z.unknown().optional(),
@@ -67,6 +67,7 @@ export async function listModels(
     defaultImageModel: saved(config.defaultImageModel),
     defaultVideoModel: saved(config.defaultVideoModel),
     defaultMusicModel: saved(config.defaultMusicModel),
+    defaultSoundModel: saved(config.defaultSoundModel),
   };
   return { models: modelsOf(config).map((model) => view(model, defaults)), ...defaults };
 }

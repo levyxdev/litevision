@@ -80,7 +80,8 @@ export function reservedFields(protocol: string, modality: Modality): readonly s
   const adapter = adapterForProtocol(protocol);
   if (adapter === undefined) return [];
   if (modality === "video") return adapter.reservedVideoOptions ?? [];
-  return modality === "music" ? (adapter.reservedMusicOptions ?? []) : adapter.reservedOptions;
+  if (modality === "music") return adapter.reservedMusicOptions ?? [];
+  return modality === "sound" ? (adapter.reservedSoundOptions ?? []) : adapter.reservedOptions;
 }
 
 /** Why a value cannot be a Model's Standing Options, in words the User can act on; undefined when it can. */

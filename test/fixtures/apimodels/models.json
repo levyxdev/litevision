@@ -267,6 +267,47 @@
         "from": null,
         "tiers": []
       }
+    },
+    {
+      "id": "eleven-sfx-v3",
+      "object": "model",
+      "created": 1793324799,
+      "owned_by": "apimodels",
+      "modality": "audio",
+      "endpoint": "/v1/audio/generations",
+      "aliases": [],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/audio",
+      "pricing_url": "https://apimodels.app/models/eleven-sfx-v3",
+      "pricing": {
+        "currency": "USD",
+        "unit": "see_docs",
+        "from": null,
+        "tiers": []
+      }
+    },
+    {
+      "id": "kling-video-to-audio",
+      "object": "model",
+      "created": 1773546182,
+      "owned_by": "apimodels",
+      "modality": "audio",
+      "endpoint": "/v1/audio/generations",
+      "aliases": [],
+      "async": true,
+      "docs_url": "https://apimodels.app/docs/kling-audio",
+      "pricing_url": "https://apimodels.app/models/kling-video-to-audio",
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_request",
+        "from": 0.044,
+        "tiers": [
+          {
+            "key": "default",
+            "price": 0.044
+          }
+        ]
+      }
     }
   ]
 }

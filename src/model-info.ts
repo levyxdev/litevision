@@ -60,13 +60,14 @@ function cacheKey({ model, provider }: ResolvedModel): string {
 /**
  * Everything known about a Model, of any Modality. Asks the Provider when the cached answer is missing or older than
  * a day, or when `refresh` is set; when the Provider cannot be asked, falls back to the cached answer, then to the
- * built-in one. Throws a ConfigError for a video or music Model whose Protocol makes none.
+ * built-in one. Throws a ConfigError for a video, music or sound Model whose Protocol makes none.
  */
 export async function modelInfo(deps: ModelInfoDeps, resolved: ResolvedModel, options: { refresh?: boolean } = {}): Promise<ModelInfo> {
   const { model } = resolved;
   const adapter = adapterFor(model);
   const modality = model.modality ?? "image";
-  if ((modality === "video" && adapter.submitVideo === undefined) || (modality === "music" && adapter.submitMusic === undefined)) {
+  const submits = { image: adapter.submit, video: adapter.submitVideo, music: adapter.submitMusic, sound: adapter.submitSound }[modality];
+  if (submits === undefined) {
     throw new ConfigError(`Model "${model.alias}" is ${aModel[modality]}, but its Protocol "${model.protocol}" makes no ${makes[modality]} in litevision.`);
   }
   const guide = adapter.parameterGuide?.(model.modelId, modality);

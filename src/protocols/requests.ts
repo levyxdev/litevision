@@ -1,8 +1,8 @@
 import { ConfigError, type Model } from "../config.ts";
 import { isPlainObject } from "../config-store.ts";
-import { readMusicReferences, readReferences } from "../images.ts";
+import { readMusicReferences, readReferences, readSoundReferences } from "../images.ts";
 import { fieldsToRead, readRequested, type Requested } from "./parameter-guide.ts";
-import type { ImageRequest, MusicRequest, ProtocolAdapter, VideoRequest } from "./protocol.ts";
+import type { ImageRequest, MusicRequest, ProtocolAdapter, SoundRequest, VideoRequest } from "./protocol.ts";
 
 /**
  * Turns the generation tools' parameters into requests in litevision's own terms (ADR 0010). Only `provider_options`
@@ -55,6 +55,21 @@ export interface MusicParameters {
 
 export interface NormalisedMusicRequest {
   request: MusicRequest;
+  /** What the request asks for, as litevision read it; whatever it could not read goes unchecked. */
+  requested: Requested;
+}
+
+/** The `generate_sound` parameters. */
+export interface SoundParameters {
+  prompt: string;
+  /** Local paths as the Agent gave them. */
+  references: string[];
+  /** The Agent's `provider_options` merged over the Model's Standing Options. */
+  providerOptions: Record<string, unknown>;
+}
+
+export interface NormalisedSoundRequest {
+  request: SoundRequest;
   /** What the request asks for, as litevision read it; whatever it could not read goes unchecked. */
   requested: Requested;
 }
@@ -140,5 +155,19 @@ export async function normaliseMusicRequest(
   return {
     request: { prompt: parameters.prompt, references, providerOptions: parameters.providerOptions },
     requested: readRequested(fieldsToRead(adapter, model.modelId, "music"), parameters.providerOptions, "music"),
+  };
+}
+
+export async function normaliseSoundRequest(
+  parameters: SoundParameters,
+  model: Model,
+  adapter: ProtocolAdapter,
+  cwd: string,
+): Promise<NormalisedSoundRequest> {
+  refuseReserved(parameters.providerOptions, adapter.reservedSoundOptions ?? [], "the prompt, `references` and `model`");
+  const references = await readSoundReferences(parameters.references, cwd);
+  return {
+    request: { prompt: parameters.prompt, references, providerOptions: parameters.providerOptions },
+    requested: readRequested(fieldsToRead(adapter, model.modelId, "sound"), parameters.providerOptions, "sound"),
   };
 }
